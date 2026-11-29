@@ -43,3 +43,13 @@
   `node tools/scripts/gradle.mjs :bootstrap:integrationTest --tests "com.mapit.platform.TenantObservabilityIntegrationTest"`
   (7 pruebas con PostgreSQL aislado). No se repiten todos los IT ni E2E localmente; su validación
   y la captura de checks del nuevo commit quedan pendientes de CI.
+- Corrección E2E tras CI 190: los fixtures de mapa y distribución cruzaban medianoche en
+  `America/La_Paz`, infringiendo la ventana de restaurante. Mapa usa una zona IANA con mediodía
+  local para mantener la reserva próxima; distribución fija el mediodía del día siguiente.
+  La reserva rápida captura la respuesta real antes de entregarla al navegador para evitar
+  perder su cuerpo al navegar. Los errores de creación ahora incluyen el Problem del backend.
+- Validación: `pnpm check` completo en verde y los cuatro flujos afectados (mapa, distribución,
+  elementos y reserva rápida) pasan en escritorio y tablet tras las repeticiones focalizadas.
+  Elementos conserva su prueba original; se descartó una espera de red que bloqueaba el test.
+  Se usó PostgreSQL local aislado porque la BD existente tiene checksums históricos incompatibles.
+  La suite E2E completa y la evidencia del nuevo commit quedan para CI.

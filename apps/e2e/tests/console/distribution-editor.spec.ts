@@ -20,7 +20,7 @@ test('editar la distribución, proteger las salidas y recuperar el plano guardad
   const headers = { Authorization: 'Bearer ' + session.accessToken };
   const create = async (path: string, data: Record<string, unknown>) => {
     const response = await request.post(API + path, { headers, data });
-    expect(response.status(), path).toBe(201);
+    expect(response.status(), `${path}: ${await response.text()}`).toBe(201);
     return ((await response.json()) as { id: string }).id;
   };
   const floor = await create(`/establishments/${company.venueId}/floors`, { name: 'Piso 1' });
@@ -51,11 +51,14 @@ test('editar la distribución, proteger las salidas y recuperar el plano guardad
     ),
   );
   const customer = await create('/people', { fullName: 'Cliente de distribución' });
+  const reservationStart = new Date();
+  reservationStart.setUTCDate(reservationStart.getUTCDate() + 1);
+  reservationStart.setUTCHours(16, 0, 0, 0);
   const reservation = await create(`/establishments/${company.venueId}/reservations`, {
     personId: customer,
     spaceElementIds: [table],
-    startsAt: new Date(Date.now() + 24 * 60 * 60_000).toISOString(),
-    endsAt: new Date(Date.now() + 25 * 60 * 60_000).toISOString(),
+    startsAt: reservationStart.toISOString(),
+    endsAt: new Date(reservationStart.getTime() + 60 * 60_000).toISOString(),
   });
   await page.addInitScript(
     ({ session, tenantSlug, selectionKey, establishmentId, origin }) => {
