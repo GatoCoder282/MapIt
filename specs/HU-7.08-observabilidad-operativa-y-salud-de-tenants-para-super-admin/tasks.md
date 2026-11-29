@@ -10,7 +10,7 @@
 
 ## MAP-309 — Consultas seguras
 
-- [x] Contrato, migración V47 y DBML.
+- [x] Contrato, migración V51 y DBML.
 - [x] Supresión, proyecciones, caso de uso, controlador y regla SUPER_ADMIN.
 
 ## MAP-310 y MAP-311 — Dashboard y detalle
@@ -34,3 +34,12 @@
 - **Migración V47:** `main` llega a V45 con el #75 y la configuración de HU-7.07 pasa a V46 (en
   `main` había quedado repetida como V43 y Flyway no arrancaba; esta rama incluye ese arreglo).
 - Retiro previsto de la flag según `flags.json`; sembrarla en cada Unleash al desplegar.
+- Integración con `main` `a7cdc69` (28/11/2026): se conservan las notas de HU-7.07 y las
+  referencias del DBML de ambas ramas. HU-2.04 ocupa V47 a V50; la migración de accesos de
+  observabilidad pasa de V47 a V51 sin cambiar su SQL ni modificar historiales de bases de datos.
+- Verificación de esta integración: `pnpm api:lint` válido (dos advertencias de respuestas 4XX),
+  `pnpm api:gen`, `node --test tools/scripts/*.test.mjs` (29 pruebas) y `pnpm check` completo
+  en verde (939 pruebas frontend, ambos builds y backend con ArchUnit). También pasa
+  `node tools/scripts/gradle.mjs :bootstrap:integrationTest --tests "com.mapit.platform.TenantObservabilityIntegrationTest"`
+  (7 pruebas con PostgreSQL aislado). No se repiten todos los IT ni E2E localmente; su validación
+  y la captura de checks del nuevo commit quedan pendientes de CI.

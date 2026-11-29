@@ -12,7 +12,7 @@
 //  `platform` en V6), `demo_item` (V2), `app_user` (V3), `establishment` (V5),
 //  `realtime_event_outbox` (V11, MAP-103/HUT-01), `audit_log` (V20, MAP-222),
 //  `business_application` (V41, MAP-261), `platform_setting` (V46, MAP-303),
-//  `platform_access_log` (V47, MAP-309)
+//  `platform_access_log` (V51, MAP-309)
 //  y el rol de runtime `mapit_app`
 //  (V9, MAP-175: NOSUPERUSER + NOBYPASSRLS;
 //  Flyway migra como owner `mapit`, la app conecta solo con `mapit_app`).
@@ -252,6 +252,7 @@ Table floor {
   establishment_id uuid        [not null, ref: > establishment.id]
   name             text        [not null]
    level            int         [not null, note: 'Orden vertical: 0-999']
+  display_order    int         [note: 'Orden visual opcional, independiente del nivel físico']
   slug             text        [note: 'Opcional; único por establecimiento entre filas vivas']
   canvas_width     double      [not null, default: 1200, note: 'HU-4.01: ancho del lienzo de la planta']
   canvas_height    double      [not null, default: 800, note: 'HU-4.01: alto del lienzo de la planta']
@@ -277,6 +278,7 @@ Table floor {
 }
 
 Table sector {
+  appearance jsonb [not null, default: `'{"elements":{}}'`, note: 'Propiedades visuales de sala y elementos, independientes del estado operativo.']
   id           uuid        [pk]
   tenant_id    text        [not null, ref: > tenant.id]
   floor_id     uuid        [not null, ref: > floor.id]
@@ -396,7 +398,7 @@ Table platform_access_log {
     (tenant_id, id)          [pk]
     (tenant_id, occurred_at) [name: 'platform_access_log_history_idx']
   }
-  Note: 'HU-7.08 (V47). RLS; mapit_app solo puede insertar y consultar.'
+  Note: 'HU-7.08 (V51). RLS; mapit_app solo puede insertar y consultar.'
 }
 
 Table realtime_event_outbox {
@@ -454,6 +456,8 @@ Table person {
 }
 
 Table reservation {
+  notes varchar(1000) [note: 'Notas internas opcionales del personal.']
+  party_size integer [note: 'Opcional. Mayor que cero si se indicó al reservar.']
   confirmed_payment_id uuid
   checked_in_at timestamptz
   checked_in_by uuid
