@@ -169,17 +169,18 @@ test('Mapa conserva la selección entre pestañas y actualiza el estado en vivo'
   const panel = page.getByRole('tabpanel');
   const options = page.getByRole('button', { name: 'Opciones', exact: true });
   const canvas = page.getByTestId('monitor-canvas');
-  const mapBounds = await canvas.boundingBox();
   const screenshots = process.env['MAPIT_MAP_QA_SCREENSHOTS'];
   await expect(panel).toHaveCount(0);
   await expect(page.getByText('Conectado', { exact: true })).toBeVisible();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(options).toHaveAttribute('aria-expanded', 'false');
+  const mapBounds = await canvas.boundingBox();
   if (screenshots) {
     await page.screenshot({
       path: join(screenshots, 'mapa-escritorio.png'),
       animations: 'disabled',
     });
   }
-  await page.emulateMedia({ reducedMotion: 'reduce' });
   await options.click();
   await expect(detail).toBeFocused();
   await expect(page.getByRole('complementary', { name: 'Panel del mapa' })).toHaveCSS(
@@ -205,7 +206,9 @@ test('Mapa conserva la selección entre pestañas y actualiza el estado en vivo'
   // The central table lies at the center of the fitted 800 × 600 sector.
   await quick.press('Escape');
   await expect(options).toBeFocused();
-  expect((await canvas.boundingBox())!.width).toBe(mapBounds!.width);
+  await expect(options).toHaveAttribute('aria-expanded', 'false');
+  await expect(side).toBeHidden();
+  await expect.poll(async () => (await canvas.boundingBox())?.width).toBe(mapBounds!.width);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await canvas.hover();
   const preview = page.getByTestId('monitor-preview');
