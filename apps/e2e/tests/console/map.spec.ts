@@ -10,10 +10,7 @@ test('Mapa conserva la selección entre pestañas y actualiza el estado en vivo'
   baseURL,
 }) => {
   test.setTimeout(90_000);
-  // Keep the upcoming reservation away from midnight in the establishment's timezone.
-  const offset = new Date().getUTCHours() - 12;
-  const timezone = offset === 0 ? 'Etc/GMT' : `Etc/GMT${offset > 0 ? '+' : ''}${offset}`;
-  const company = await companyAdminFixture(request, 'RESTAURANT', timezone);
+  const company = await companyAdminFixture(request);
   const login = await request.post(API + '/auth/global-login', {
     data: { email: company.email, password: company.password },
   });
@@ -22,7 +19,7 @@ test('Mapa conserva la selección entre pestañas y actualiza el estado en vivo'
   const headers = { Authorization: 'Bearer ' + session.accessToken };
   const create = async (path: string, data: Record<string, unknown>) => {
     const response = await request.post(API + path, { data, headers });
-    expect(response.status(), `${path}: ${await response.text()}`).toBe(201);
+    expect(response.status(), path).toBe(201);
     return ((await response.json()) as { id: string }).id;
   };
   const floor = await create(`/establishments/${company.venueId}/floors`, { name: 'Piso 1' });

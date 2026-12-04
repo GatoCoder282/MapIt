@@ -7,7 +7,6 @@ export type CompanyVertical = 'RESTAURANT' | 'NIGHTCLUB' | 'HOTEL' | 'EVENT_HALL
 export async function companyAdminFixture(
   request: APIRequestContext,
   vertical: CompanyVertical = 'RESTAURANT',
-  timezone = 'America/La_Paz',
 ) {
   const api = process.env['API_BASE_URL'] ?? 'http://localhost:8080/api/v1';
   const mail = process.env['MAILPIT_URL'] ?? 'http://localhost:8025';
@@ -62,7 +61,7 @@ export async function companyAdminFixture(
   const accessToken = session.accessToken;
   const venue = await request.post(api + '/establishments', {
     headers: { Authorization: 'Bearer ' + accessToken },
-    data: { name: 'Sede Home', slug: 'sede', type: vertical, timezone },
+    data: { name: 'Sede Home', slug: 'sede', type: vertical },
   });
   expect(venue.status()).toBe(201);
   return {
