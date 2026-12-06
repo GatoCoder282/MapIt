@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ROOT } from './_lib.mjs';
+import { validatePublicConfig } from '../../libs/api-client/src/lib/public-runtime-config.ts';
 
 // Ejecutar después de ng build (Build Command de Vercel). Genera el config.json de runtime con
 // configuración PÚBLICA por entorno: cada variable se define en Vercel con scope Production o
@@ -28,7 +29,7 @@ function publicUrl(env, name, { protocols = ['https:'], required = true } = {}) 
   try {
     url = new URL(value);
   } catch {
-    throw new Error(`${name} no es una URL válida: ${value}`);
+    throw new Error(`${name} no es una URL válida`);
   }
   if (!protocols.includes(url.protocol) || url.username || url.password || url.search || url.hash) {
     throw new Error(
@@ -52,7 +53,7 @@ function oneOf(env, name, allowed, fallback, normalize = (v) => v) {
   if (!value) return fallback;
   const normalized = normalize(value);
   if (!allowed.includes(normalized)) {
-    throw new Error(`${name}=${value} no es válido; usa uno de: ${allowed.join(', ')}`);
+    throw new Error(`${name} no es válido; usa uno de: ${allowed.join(', ')}`);
   }
   return normalized;
 }
@@ -78,6 +79,13 @@ function unleash(env) {
     throw new Error(
       'UNLEASH_FRONTEND_TOKEN debe ser un token de tipo frontend (<proyecto>:<entorno>.<secreto>), nunca admin',
     );
+  }
+  if (
+    [env['UNLEASH_ADMIN_TOKEN'], env['UNLEASH_API_TOKEN'], env['MAPIT_UNLEASH_API_TOKEN']].some(
+      (privateToken) => privateToken && privateToken.trim() === token,
+    )
+  ) {
+    throw new Error('UNLEASH_FRONTEND_TOKEN no puede reutilizar un token del servidor');
   }
   return { unleashProxyUrl: href, unleashClientKey: token };
 }
@@ -105,6 +113,7 @@ export function buildConfig(app, env = process.env) {
   if (app === 'public-web') {
     config.consoleBaseUrl = sinBarraFinal(publicUrl(env, 'CONSOLE_BASE_URL'));
   }
+  validatePublicConfig(app, config);
   return config;
 }
 
@@ -120,9 +129,7 @@ function main() {
   writeFileSync(join(output, 'assets', 'config.json'), json);
   // public-web conserva una ruta antigua de configuración; publicar los mismos valores.
   if (app === 'public-web') writeFileSync(join(output, 'config.json'), json);
-  console.log(
-    `Configuración pública (${config.environment}) generada para ${app} → ${config.apiBaseUrl}`,
-  );
+  console.log(`Configuración pública (${config.environment}) generada para ${app} (validada)`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -70,7 +70,7 @@ test('rechaza valores inseguros o inválidos', () => {
     /https/,
   );
   assert.throws(() => buildConfig('console', { ...base, WS_URL: 'ws://mapit.example/ws' }), /wss/);
-  assert.throws(() => buildConfig('console', { ...base, APP_ENV: 'qa' }), /APP_ENV=qa/);
+  assert.throws(() => buildConfig('console', { ...base, APP_ENV: 'qa' }), /APP_ENV/);
   assert.throws(() => buildConfig('console', { ...base, APP_ENV: 'unknown' }), /APP_ENV/);
   assert.throws(() => buildConfig('console', { ...base, LOG_LEVEL: 'TRACE' }), /LOG_LEVEL/);
   assert.throws(

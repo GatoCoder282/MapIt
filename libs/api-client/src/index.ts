@@ -14,3 +14,4 @@ export * from './lib/generated';
 export * from './lib/payment-preview';
 export * from './lib/decimal-money';
 export * from './lib/payment-presentation';
+export * from './lib/public-runtime-config';

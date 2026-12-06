@@ -2,6 +2,7 @@
   "name": "@mapit/api-client",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "description": "Cliente HTTP generado desde el contrato OpenAPI + interceptores.",
   "sideEffects": false,
   "exports": {
