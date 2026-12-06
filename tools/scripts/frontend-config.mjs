@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ROOT } from './_lib.mjs';
-import { validatePublicConfig } from '../../libs/api-client/src/lib/public-runtime-config.ts';
+import { validatePublicConfig } from '../../libs/api-client/public-config.mjs';
 import { scanPublicDirectory } from './check-client-security.mjs';
 
 // Ejecutar después de ng build (Build Command de Vercel). Genera el config.json de runtime con

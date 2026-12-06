@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { gzipSync, brotliCompressSync } from 'node:zlib';
-import { localPublicConfig } from '../../libs/api-client/src/lib/public-runtime-config.ts';
+import { localPublicConfig } from '../../libs/api-client/public-config.mjs';
 import { inspectText, scanFiles, scanPublicDirectory } from './check-client-security.mjs';
 import { ROOT } from './_lib.mjs';
 

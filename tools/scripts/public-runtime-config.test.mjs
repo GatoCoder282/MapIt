@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import {
-  localPublicConfig,
-  validatePublicConfig,
-} from '../../libs/api-client/src/lib/public-runtime-config.ts';
+import { localPublicConfig, validatePublicConfig } from '../../libs/api-client/public-config.mjs';
 import { buildConfig } from './frontend-config.mjs';
 
 test('ambas apps aceptan la allowlist mínima y los entornos desplegados', () => {

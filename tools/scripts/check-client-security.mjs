@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { gunzipSync, brotliDecompressSync } from 'node:zlib';
 import { ROOT, loadEnv } from './_lib.mjs';
-import { validatePublicConfig } from '../../libs/api-client/src/lib/public-runtime-config.ts';
+import { validatePublicConfig } from '../../libs/api-client/public-config.mjs';
 
 // Values and matching source lines are deliberately never returned or logged.
 const RULES = [
