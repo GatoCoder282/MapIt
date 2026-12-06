@@ -73,4 +73,15 @@ describe('RuntimeConfigStore — configuración pública segura', () => {
     http.expectOne('/assets/config.json').flush(localPublicConfig('console'));
     await expect(loaded).rejects.toThrow('Invalid public runtime configuration');
   });
+  it('conserva tokens frontend legítimos con alcance de proyectos wildcard', async () => {
+    const config = {
+      ...localPublicConfig('console'),
+      unleashProxyUrl: 'https://flags.example/api/frontend',
+      unleashClientKey: '*:development.' + 'a'.repeat(56),
+    };
+    const loaded = store.cargar();
+    http.expectOne('/assets/config.json').flush(config);
+    await loaded;
+    expect(store.config().unleashClientKey).toBe(config.unleashClientKey);
+  });
 });

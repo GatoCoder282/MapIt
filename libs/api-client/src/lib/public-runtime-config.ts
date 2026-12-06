@@ -167,7 +167,7 @@ export function validatePublicConfig(
     // Scope alone cannot attest token type; deployment must provision a frontend token.
     const frontend =
       endpoint.pathname.replace(/\/$/, '') === '/api/frontend' &&
-      /^[A-Za-z0-9_-]+:[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{4,256}$/.test(key);
+      /^(?:[A-Za-z0-9_.-]+|\*|\[\]):[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{4,256}$/.test(key);
     if (!frontend && !(proxy && /^[A-Za-z0-9_-]{1,256}$/.test(key))) invalid();
   }
   if (app === 'public-web') {

@@ -143,3 +143,28 @@ test('la generación ignora variables privadas y nunca refleja valores inválido
     );
   }
 });
+
+test('alcances frontend * y [] son válidos; *:* y tokens de usuario no lo son', () => {
+  const base = {
+    ...localPublicConfig('console'),
+    unleashProxyUrl: 'https://flags.example/api/frontend',
+  };
+  for (const project of ['default', '*', '[]']) {
+    const token = project + ':development.' + 'a'.repeat(56);
+    assert.equal(
+      validatePublicConfig('console', { ...base, unleashClientKey: token }).unleashClientKey,
+      token,
+    );
+    assert.equal(
+      buildConfig('console', {
+        API_BASE_URL: 'https://api.example/api/v1',
+        UNLEASH_FRONTEND_URL: base.unleashProxyUrl,
+        UNLEASH_FRONTEND_TOKEN: token,
+      }).unleashClientKey,
+      token,
+    );
+  }
+  for (const token of ['*:*.' + 'a'.repeat(56), 'user:' + 'a'.repeat(56)]) {
+    assert.throws(() => validatePublicConfig('console', { ...base, unleashClientKey: token }));
+  }
+});
