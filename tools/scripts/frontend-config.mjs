@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ROOT } from './_lib.mjs';
 import { validatePublicConfig } from '../../libs/api-client/src/lib/public-runtime-config.ts';
+import { scanPublicDirectory } from './check-client-security.mjs';
 
 // Ejecutar después de ng build (Build Command de Vercel). Genera el config.json de runtime con
 // configuración PÚBLICA por entorno: cada variable se define en Vercel con scope Production o
@@ -129,6 +130,11 @@ function main() {
   writeFileSync(join(output, 'assets', 'config.json'), json);
   // public-web conserva una ruta antigua de configuración; publicar los mismos valores.
   if (app === 'public-web') writeFileSync(join(output, 'config.json'), json);
+  if (scanPublicDirectory(output, app, process.env).length) {
+    throw new Error(
+      'El artefacto público no supera la verificación de configuración y credenciales',
+    );
+  }
   console.log(`Configuración pública (${config.environment}) generada para ${app} (validada)`);
 }
 
