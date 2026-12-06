@@ -4,9 +4,9 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { gzipSync } from 'node:zlib';
+import { gzipSync, brotliCompressSync } from 'node:zlib';
 import { localPublicConfig } from '../../libs/api-client/src/lib/public-runtime-config.ts';
-import { inspectText, scanPublicDirectory } from './check-client-security.mjs';
+import { inspectText, scanFiles, scanPublicDirectory } from './check-client-security.mjs';
 import { ROOT } from './_lib.mjs';
 
 test('el scanner cubre claves, credenciales, mapas de fuente y secretos servidor conocidos sin falsos positivos de token frontend', () => {
@@ -106,17 +106,36 @@ test('escanea contenido JSON escapado y artefactos comprimidos', () => {
     );
     const synthetic = 'gh' + 'p_' + 'r'.repeat(36);
     writeFileSync(join(directory, 'main.js.gz'), gzipSync(synthetic));
+    writeFileSync(join(directory, 'main.js.br'), brotliCompressSync(synthetic));
     const escaped = [...synthetic]
       .map((character) => '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0'))
       .join('');
     writeFileSync(join(directory, 'main.js.map'), '{"sourcesContent":["' + escaped + '"]}');
     const findings = scanPublicDirectory(directory, 'console');
     assert.ok(findings.some((f) => f.file.endsWith('.gz') && f.code === 'github-token'));
+    assert.ok(findings.some((f) => f.file.endsWith('.br') && f.code === 'github-token'));
     assert.ok(findings.some((f) => f.file.endsWith('.map') && f.code === 'github-token'));
     writeFileSync(join(directory, 'broken.js.map'), '{');
     assert.ok(
       scanPublicDirectory(directory, 'console').some((f) => f.code === 'invalid-json-resource'),
     );
+  } finally {
+    assert.ok(resolve(directory).startsWith(resolve(tmpdir()) + sep + 'map339-'));
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('JSONC de herramientas no es configuración cliente, pero sigue bajo escaneo de credenciales', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'map339-'));
+  try {
+    const file = join(directory, 'tsconfig.app.json');
+    writeFileSync(file, '{\n // comentario válido JSONC\n "compilerOptions": {}\n}');
+    assert.deepEqual(scanFiles([file], { publicAsset: false }), []);
+    assert.ok(
+      scanFiles([file], { app: 'console' }).some((f) => f.code === 'invalid-json-resource'),
+    );
+    writeFileSync(file, '// ' + 'gh' + 'p_' + 's'.repeat(36));
+    assert.ok(scanFiles([file], { publicAsset: false }).some((f) => f.code === 'github-token'));
   } finally {
     assert.ok(resolve(directory).startsWith(resolve(tmpdir()) + sep + 'map339-'));
     rmSync(directory, { recursive: true, force: true });

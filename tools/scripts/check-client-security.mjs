@@ -77,7 +77,7 @@ export function scanFiles(files, { app, env = {}, publicAsset = true } = {}) {
       continue;
     }
     for (const code of inspectText(text, { env, publicAsset })) findings.push({ file, code });
-    if (/\.(?:json|map)(?:\.(?:gz|br))?$/.test(file)) {
+    if (publicAsset && /\.(?:json|map)(?:\.(?:gz|br))?$/.test(file)) {
       try {
         const visit = (value, depth = 0) => {
           if (depth > 128) throw new Error('Resource nesting limit exceeded');
