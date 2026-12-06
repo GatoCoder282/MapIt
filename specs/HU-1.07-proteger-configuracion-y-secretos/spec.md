@@ -32,3 +32,7 @@ Como responsable de seguridad quiero separar configuración pública y secretos 
 Se reutilizan variables existentes, cliente API y arquitectura. Validador puro compartido entre Node y Angular; scanner local/CI de fuentes públicas y distribuciones. Son decisiones técnicas de esta rama, no requisitos textuales adicionales de Jira. Sin migraciones, nuevos proveedores de secretos, rotaciones ni cambios remotos. El token Frontend API es público por diseño; su tipo real y permisos requieren evidencia del administrador porque el formato también lo comparten otros tokens Unleash.
 
 CA-6 es condicional: un hallazgo no autoriza rotación ni purga de CDN. Inventario de entornos remotos, imágenes no disponibles e historial completo se distingue del estado local. La historia no se declara completa sin evidencia de los CA aplicables.
+
+## Estado de aceptación
+
+Implementación local y controles completados; CA-4/5/8 y evidencia externa de CA-2/6/7 no se declaran cerrados. Matriz completa y evidencia en tasks.md; inventario/runbook en docs/security/client-configuration.md. Sin rotaciones ni despliegues remotos.

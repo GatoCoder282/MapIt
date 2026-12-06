@@ -22,3 +22,7 @@ Mantener `/assets/config.json` público; conservar `/config.json` legacy de publ
 ## Compatibilidad y rollback
 
 Conservar API, WebSocket, Frontend API/Unleash proxy, pagos, logging y umbrales operativos. Despliegues deben emitir ambos JSON legacy idénticos. Una configuración inválida bloquea el arranque; solo 404 en host local admite fallback de desarrollo. Rollback: volver a la versión anterior del artefacto público validado, sin revertir BD ni sustituir secretos. Si existió una filtración, rollback no sustituye revocación y purga autorizadas.
+
+## Implementación final y límites
+
+El validador vive en libs/api-client y se exporta por su índice Angular y el entry point público Node ./public-config. No se carga Angular desde Node ni se duplican esquemas. Los scripts security:config/security:dist son gates de CI y del wrapper build-frontends; frontend-config valida antes de emitir y escanea la salida. Fuentes JSONC se escanean textualmente; parsing estricto solo de artefactos públicos. Las comprobaciones externas no se sustituyen por regex o mocks. Evidencia de Docker/WSL bloqueado, fallos iniciales y repeticiones focalizadas en tasks.md.
