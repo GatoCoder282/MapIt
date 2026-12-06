@@ -134,6 +134,7 @@ export function scanPublicDirectory(directory, app, env = {}) {
 
 function safePath(file, env) {
   let result = relative(ROOT, file).replaceAll('\\', '/');
+  if (inspectText(result, { env }).length) return '[REDACTED_RESOURCE]';
   for (const [key, value] of Object.entries(env)) {
     if (PRIVATE_ENV.test(key) && typeof value === 'string' && value.length >= 16)
       result = result.replaceAll(value, '[REDACTED]');

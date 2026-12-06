@@ -4,10 +4,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import {
-  localPublicConfig,
-  validatePublicConfig,
-} from '../../libs/api-client/src/lib/public-runtime-config.ts';
+import { gzipSync } from 'node:zlib';
+import { localPublicConfig } from '../../libs/api-client/src/lib/public-runtime-config.ts';
 import { inspectText, scanPublicDirectory } from './check-client-security.mjs';
 import { ROOT } from './_lib.mjs';
 
@@ -96,4 +94,31 @@ test('la ruta legacy debe ser idéntica y los artefactos ausentes no producen fa
     rmSync(directory, { recursive: true, force: true });
   }
   assert.throws(() => scanPublicDirectory(join(directory, 'missing'), 'console'));
+});
+
+test('escanea contenido JSON escapado y artefactos comprimidos', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'map339-'));
+  try {
+    mkdirSync(join(directory, 'assets'));
+    writeFileSync(
+      join(directory, 'assets/config.json'),
+      JSON.stringify(localPublicConfig('console')),
+    );
+    const synthetic = 'gh' + 'p_' + 'r'.repeat(36);
+    writeFileSync(join(directory, 'main.js.gz'), gzipSync(synthetic));
+    const escaped = [...synthetic]
+      .map((character) => '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0'))
+      .join('');
+    writeFileSync(join(directory, 'main.js.map'), '{"sourcesContent":["' + escaped + '"]}');
+    const findings = scanPublicDirectory(directory, 'console');
+    assert.ok(findings.some((f) => f.file.endsWith('.gz') && f.code === 'github-token'));
+    assert.ok(findings.some((f) => f.file.endsWith('.map') && f.code === 'github-token'));
+    writeFileSync(join(directory, 'broken.js.map'), '{');
+    assert.ok(
+      scanPublicDirectory(directory, 'console').some((f) => f.code === 'invalid-json-resource'),
+    );
+  } finally {
+    assert.ok(resolve(directory).startsWith(resolve(tmpdir()) + sep + 'map339-'));
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
