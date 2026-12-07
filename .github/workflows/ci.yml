@@ -34,6 +34,8 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Seguridad de configuración pública y repositorio (MAP-339)
+        run: pnpm security:config
       - name: Generar cliente OpenAPI
         run: pnpm api:gen
       - run: pnpm fmt:check
@@ -43,6 +45,8 @@ jobs:
       - name: Tests de scripts (config de despliegue y migraciones)
         run: node --test tools/scripts/*.test.mjs
       - run: pnpm fe:build
+      - name: Verificar artefactos frontend, incluidos source maps (MAP-339)
+        run: pnpm security:dist
 
   backend:
     name: Backend (build, tests, ArchUnit)

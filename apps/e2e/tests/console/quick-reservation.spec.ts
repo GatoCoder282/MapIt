@@ -3,6 +3,15 @@ import { companyAdminFixture } from './company-admin-fixture';
 
 const API = process.env['API_BASE_URL'] ?? 'http://localhost:8080/api/v1';
 
+interface ReservationSubmission {
+  personId: string;
+  spaceElementIds: string[];
+  startsAt: string;
+  endsAt: string;
+  partySize: number;
+  notes: string;
+}
+
 test('crea una reserva rápida real, conserva el estado físico y bloquea el solapamiento', async ({
   page,
   request,
@@ -165,31 +174,42 @@ test('crea una reserva rápida real, conserva el estado físico y bloquea el sol
   });
   await page.setViewportSize({ width: 1672, height: 1050 });
   const reservationPath = `/establishments/${company.venueId}/reservations`;
-  const createdResponse = page.waitForResponse(
-    (response) =>
-      response.request().method() === 'POST' &&
-      new URL(response.url()).pathname.endsWith(reservationPath),
-  );
-  await submit.click();
-  const created = await createdResponse;
-  const body = await created.text();
+  // Leer la respuesta real antes de entregarla al navegador: la navegación de éxito
+  // puede descartar el cuerpo de Network.getResponseBody. No se simula la creación.
+  const createdResponse = new Promise<{
+    status: number;
+    requestId: string | undefined;
+    body: string;
+    submitted: ReservationSubmission;
+  }>((resolve, reject) => {
+    void page
+      .route(`**${reservationPath}`, async (route) => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        try {
+          const submitted = route.request().postDataJSON() as ReservationSubmission;
+          const response = await route.fetch({ maxRedirects: 0 });
+          const body = await response.text();
+          await route.fulfill({ response, body });
+          resolve({
+            status: response.status(),
+            requestId: response.headers()['x-request-id'],
+            body,
+            submitted,
+          });
+        } catch (error) {
+          reject(error instanceof Error ? error : new Error('No se pudo capturar la reserva real'));
+          await route.abort('failed');
+        }
+      })
+      .catch(reject);
+  });
+  const [created] = await Promise.all([createdResponse, submit.click()]);
+  const { body, submitted } = created;
   await testInfo.attach('quick-reservation-response.json', {
-    body: JSON.stringify(
-      { status: created.status(), requestId: created.headers()['x-request-id'], body },
-      null,
-      2,
-    ),
+    body: JSON.stringify({ status: created.status, requestId: created.requestId, body }, null, 2),
     contentType: 'application/json',
   });
-  expect(created.status(), body).toBe(201);
-  const submitted = created.request().postDataJSON() as {
-    personId: string;
-    spaceElementIds: string[];
-    startsAt: string;
-    endsAt: string;
-    partySize: number;
-    notes: string;
-  };
+  expect(created.status, body).toBe(201);
   expect(submitted).toMatchObject({
     spaceElementIds: [table],
     partySize: 3,

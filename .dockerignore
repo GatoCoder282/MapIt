@@ -27,3 +27,12 @@ test-results/
 .env.local
 .env.*.local
 *.log
+.tmp/
+tmp/
+.aws/
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx

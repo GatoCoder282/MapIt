@@ -1,4 +1,10 @@
-import { Logger, type LogLevel } from '@mapit/logging';
+import { Logger } from '@mapit/logging';
+import {
+  type ConsoleRuntimeSettings,
+  isLocalConfigHost,
+  localPublicConfig,
+  validatePublicConfig,
+} from '@mapit/api-client';
 import {
   inject,
   Injectable,
@@ -8,7 +14,7 @@ import {
   type EnvironmentProviders,
   type Provider,
 } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 
 /**
@@ -20,31 +26,8 @@ import { firstValueFrom } from 'rxjs';
  * desarrollo y en despliegue, cambiando solo el archivo montado.
  * Ver plan §10.
  */
-export interface RuntimeConfig {
-  readonly apiBaseUrl: string;
-  readonly wsUrl: string;
-  readonly unleashProxyUrl: string;
-  readonly unleashClientKey: string;
-  readonly environment: string;
-  readonly paymentPreviewEnabled?: boolean;
-  readonly paymentPublicOrigin?: string;
-  readonly logLevel?: LogLevel;
-  readonly mapIncidentThresholds?: {
-    readonly critical: number;
-    readonly urgent: number;
-    readonly preventive: number;
-  };
-}
-
-const CONFIG_POR_DEFECTO: RuntimeConfig = {
-  apiBaseUrl: 'http://localhost:8080/api/v1',
-  wsUrl: 'ws://localhost:8080/ws',
-  unleashProxyUrl: 'http://localhost:3063/proxy',
-  unleashClientKey: 'dev-proxy-key-change-me',
-  environment: 'development',
-  paymentPreviewEnabled: false,
-  paymentPublicOrigin: 'http://localhost:4300',
-};
+export type RuntimeConfig = ConsoleRuntimeSettings;
+const CONFIG_POR_DEFECTO = localPublicConfig('console');
 
 export const RUNTIME_CONFIG = new InjectionToken<RuntimeConfig>('mapit.runtime-config');
 
@@ -57,18 +40,31 @@ export class RuntimeConfigStore {
   readonly config = this.estado.asReadonly();
 
   async cargar(): Promise<void> {
+    let input: unknown;
     try {
-      const cargada = await firstValueFrom(
-        this.http.get<Partial<RuntimeConfig>>('/assets/config.json'),
+      input = await firstValueFrom(
+        this.http.get<unknown>('/assets/config.json', { transferCache: false }),
       );
-      this.estado.set({ ...CONFIG_POR_DEFECTO, ...cargada });
-      this.logger.configure(this.config());
-    } catch {
-      // Sin config.json la app sigue arrancando con los valores por defecto.
-      // Es lo correcto en desarrollo: un archivo ausente no debe romper el arranque.
+    } catch (error) {
+      if (!(
+        error instanceof HttpErrorResponse &&
+        error.status === 404 &&
+        isLocalConfigHost(globalThis.location?.hostname ?? '')
+      )) {
+        throw new Error('Public runtime configuration unavailable');
+      }
+      this.estado.set(CONFIG_POR_DEFECTO);
       this.logger.configure(this.config());
       this.logger.log('WARN', 'config.fallback');
+      return;
     }
+    const config = validatePublicConfig(
+      'console',
+      input,
+      isLocalConfigHost(globalThis.location?.hostname ?? ''),
+    );
+    this.estado.set(config);
+    this.logger.configure(config);
   }
 }
 

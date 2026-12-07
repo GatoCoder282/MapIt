@@ -5,7 +5,7 @@
   "description": "Consola de staff: editor de mapas, operación en tiempo real, dashboard y administración.",
   "scripts": {
     "start": "ng serve console",
-    "build": "ng build console",
+    "build": "node ../../tools/scripts/build-frontends.mjs console",
     "test": "ng test console",
     "test:watch": "ng test console --watch",
     "typecheck": "tsc -p tsconfig.app.json --noEmit"

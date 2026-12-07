@@ -36,6 +36,8 @@ ADR-0006). Por eso:
 1. **`ui-kit` no importa `api-client`.** Recibe datos por inputs, emite por outputs.
 2. **Las libs no importan de `apps/`.** La dependencia va en un solo sentido.
 3. Toda lib exporta su API pública por `src/index.ts`. Nada de imports profundos.
+   `api-client` expone además `./public-config` para Node 24: es el mismo validador
+   puro, sin cargar Angular. Tooling usa ese entry point público, no `src/lib/`.
 4. Una lib no debe conocer a otra salvo que sea evidente y esté documentado aquí.
 
 ## Logging compartido
