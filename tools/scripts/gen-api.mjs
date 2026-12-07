@@ -12,6 +12,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, capture, log, c, die } from './_lib.mjs';
 import { organizeGeneratedApi } from './organize-generated-api.mjs';
+import { dockerGeneratorArgs } from './openapi-generator-docker.mjs';
 
 const CONTRATO = join(ROOT, 'packages', 'api-contract', 'openapi.yaml');
 const DESTINO_TS = join(ROOT, 'libs', 'api-client', 'src', 'lib', 'generated');
@@ -120,11 +121,7 @@ async function generar() {
   return capture(
     'docker',
     [
-      'run',
-      '--rm',
-      '-v',
-      `${ROOT}:/local`,
-      `openapitools/openapi-generator-cli:v${VERSION_GENERADOR}`,
+      ...dockerGeneratorArgs(ROOT, VERSION_GENERADOR),
       ...argsGenerador(
         '/local/packages/api-contract/openapi.yaml',
         '/local/libs/api-client/src/lib/generated',
