@@ -35,4 +35,4 @@ CA-6 es condicional: un hallazgo no autoriza rotación ni purga de CDN. Inventar
 
 ## Estado de aceptación
 
-Implementación local y controles completados; CA-4/5/8 y evidencia externa de CA-2/6/7 no se declaran cerrados. Matriz completa y evidencia en tasks.md; inventario/runbook en docs/security/client-configuration.md. Sin rotaciones ni despliegues remotos.
+Implementación y QA local completados, incluidos CA-4 y regresión local de CA-8 con PostgreSQL/HTTP/STOMP, E2E y Nginx reales. CA-5 y evidencia externa de CA-2/6/7 siguen pendientes o condicionales; no se declara cerrada la historia. Matriz actualizada y evidencia en tasks.md; inventario/runbook en docs/security/client-configuration.md. Sin rotaciones ni despliegues remotos.

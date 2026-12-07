@@ -6,7 +6,7 @@
 - [x] Inventario local y clasificación; revisión HTTP pública de producción/QA sin valores.
 - [x] Validación compartida en generación/carga y compatibilidad legacy.
 - [x] Scanner, fixtures negativos y gates de build/CI.
-- [ ] Pruebas focalizadas, pnpm check y regresión relevante.
+- [x] Pruebas focalizadas, pnpm check y regresión relevante.
 - [x] Documentación operativa y matriz CA/evidencias final.
 - [ ] Evidencia externa de permisos/rotación si corresponde; CI remoto/captura tras futuro PR autorizado.
 
@@ -14,7 +14,7 @@
 
 Solicitud Jira leída completa: MAP-339, HU-1.07, prioridad Highest. No hay push, PR ni acciones remotas autorizadas. Rama MAP-286 conservada. Hallazgos iniciales: loaders Angular hacen spread sin validación; generador refleja algunos valores inválidos en errores; public-web distribuye dos JSON distintos. El navegador no vuelve privado un recurso por su ruta. No se publican valores de credenciales durante la auditoría.
 
-## Evidencia final — 2026-12-06
+## Primera ejecución — 2026-12-06 (historial; cierre actualizado al final)
 
 | CA Jira | Estado                                          | Evidencia / pendiente                                                                                                                                                                                                                                                                                          |
 | ------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -53,10 +53,48 @@ Solicitud Jira leída completa: MAP-339, HU-1.07, prioridad Highest. No hay push
 2. Administrador Unleash/entornos: confirmar tipo frontend y permisos efectivos, separación de secretos por entorno y revisión de artefactos/logs/CDN privados. Autorizar rotación/purga solo si se confirma una exposición real.
 3. Tras autorización futura: PR/CI y captura de Checks verdes según ticket-delivery; ahora se prohíbe push/PR/despliegue. No se toma slot QA ni se declara ambiente remoto listo.
 
-Veredicto: **BLOQUEADO para declarar HU-1.07 completa/lista para PR** por integración y evidencia externa pendientes. Código local, artefactos y controles posibles completados; commits locales conservados, sin push/merge/rebase/squash ni cambios en main/MAP-285/MAP-286.
+Veredicto de esa ejecución: **BLOQUEADO** por integración y evidencia externa pendientes. La continuación al final actualiza los bloqueos locales; este registro conserva los resultados originales.
 
 ### Comprobación final
 
 - Builds finales de ambas apps y escaneo de fuentes/distribuciones aprobados, también tras ampliar compatibilidad frontend. Formato global final correcto; lint global corregido y lint focal del último cambio/entry point correctos. Node 40/40, cargadores 20/20 y E2E de seguridad finales 4/4. Metadatos de los cuatro JSON públicos finales compatibles, sin copiar tokens; no-store aún no desplegado.
 - Commits locales previos al cierre documental: 9dc15e3 (spec), 2320e9b (configuración), 8d9687f (controles), c9cbdd4 (pruebas), e507425 (JSONC), 6ba3cf3 (compatibilidad de scopes), 617f0da (API pública Node). Ningún commit vacío ni hooks omitidos. Los fallos propios de lint/JSONC/scope quedaron corregidos; Docker/WSL y permisos efectivos externos siguen pendientes.
 - Se conservan sin mover las refs locales main fd22d789, MAP-285 eba4811a y MAP-286 e81d8c5. Rama de trabajo MAP-339 basada en d33bbf0; sin push, PR, merge, rebase, squash ni cambios remotos. Se detienen solo los dos servidores host iniciados para esta QA.
+
+## Continuación y cierre local — 2026-12-06
+
+### Docker/WSL y preparación segura
+
+- El error anterior no se reproduce al retomar: Docker Desktop 4.96.0, Engine 29.9.1, WSL 3.0.5 y distribución docker-desktop Running. No puede atribuirse una causa raíz histórica sin reproducirla; no se afirma haber reparado WSL. No se reinicia Docker, reinstala, cambia almacenamiento ni elimina discos, imágenes o volúmenes.
+- PostgreSQL 17 de QA usa un contenedor nuevo, loopback 15433 y tmpfs limitado a 384 MiB, con datos ficticios y sin volúmenes persistentes. Las bases existentes permanecen detenidas e intactas. Se reutilizan las imágenes disponibles y los servicios locales existentes de Unleash/Mailpit, sin cambiar flags ni credenciales. Solo se descarga nginx:alpine (28 MiB comprimidos) para comprobar el servidor estático real; no se reconstruye el stack completo.
+- Backend host probado con perfiles dev y docker, migraciones del checkout y usuario runtime separado del owner; consola host existente. Los helpers y logs permanecen ignorados bajo .tmp/map339-close/, sin copiar valores de entornos remotos.
+
+### Pruebas pendientes ejecutadas y corrección
+
+- `node tools/scripts/gradle.mjs :bootstrap:test --tests com.mapit.platform.TenantApiIntegrationTest :bootstrap:integrationTest --tests com.mapit.identity.CurrentStaffSecurityIntegrationTest --tests com.mapit.platform.BusinessApplicationIsolationIntegrationTest --console=plain`: **23/23**, cero fallos y omitidos (2 + 19 + 2). PostgreSQL/Testcontainers reales: RLS/aislamiento, identidad vigente, revocación HTTP/STOMP y las seis rutas anónimas de configuración privada respondieron según las aserciones de seguridad. No se atribuye esta cobertura a toda la suite de integración. Evidencia: backend-pending.log y XML de Gradle.
+- Los dos `operational visual captures` antes bloqueados arrancaron contra el backend real. Detectaron un fixture que forzaba production conservando URLs HTTP locales, correctamente rechazado por el nuevo validador. Se conserva el entorno real y se desactiva exclusivamente paymentPreviewEnabled en el fixture; el producto y sus gates no cambian.
+- También se comprobó el perfil docker usado en CI: el endpoint QR de prueba devuelve un 404 de bloqueo esperado. El test consulta el endpoint autenticado y exige 200 o ese Problem específico; valida respectivamente el estado vacío o el aviso de indisponibilidad. 401/403/500 y otros 404 siguen fallando. No se simula una respuesta exitosa ni se activa el simulador.
+- Playwright focalizado, proyectos console y console-tablet: **2/2 finales** con perfil docker; antes, **2/2** con perfil dev. Se conservan los intentos fallidos del fixture en e2e-docker-profile.log/e2e-docker-corrected.log y el éxito final en e2e-docker-final.log. Los otros 44 E2E aprobados previamente no se repiten; no se presentan los flujos con fixtures HTTP como integración real.
+- `pnpm check`, una nueva pasada completa: **7/7, exit 0**. Formato, lint, tipos, **955 tests frontend** (612 console + 164 public-web + 179 libs), ambos builds con gates de fuentes/distribuciones, hash API y backend build/tests/ArchUnit correctos. check.log/check.exit. Después de ajustar únicamente el fixture E2E: `pnpm --filter @mapit/e2e typecheck` y ESLint focal con cero warnings, ambos correctos. No se repiten suites globales por ese cambio.
+- Se reutiliza la evidencia aprobada de **40/40 tests Node**, **20/20 cargadores** y **4/4 E2E de configuración**; no hay cambios en esos componentes durante esta continuación. No se vuelve a generar API ni cambia OpenAPI.
+
+### Cabeceras, scanner y alcance de Docker/Vercel
+
+- Nginx real con infra/docker/nginx.conf y ambos browser/ montados de solo lectura: **18 comprobaciones HTTP correctas**. Config canónica y legacy, también con query, responden no-store; bundles con hash conservan immutable; dotfiles y claves se rechazan con 404. No se alteran recursos estáticos ajenos. Evidencia: headers.json.
+- vercel.json conserva reglas exactas `/assets/config.json` y `/config.json`, no-store/nosniff y reglas de despliegue existentes. Según la [documentación de Vercel](https://vercel.com/docs/project-configuration/vercel-json), source compara el pathname sin query: no amplía el encabezado a otros assets. Esto valida la configuración, no acredita un despliegue que aún no se ha autorizado.
+- Revisión final del diff desde d33bbf0: sin candidatos de credenciales en líneas añadidas. La coincidencia de URL autenticada corresponde exclusivamente a una línea eliminada de Compose con defaults locales ya públicos; queda parametrizada. Los informes registran ruta/categoría, nunca valores. Gates del scanner/allowlist y builds aprobados; no se afirma ausencia universal de secretos desconocidos ni inspección de todas las capas históricas.
+- Las imágenes finales de ambas apps no se reconstruyen; se prueba Nginx real sobre los artefactos generados. Build de imágenes completas y logging:smoke quedan para CI existente, sin desactivar controles.
+
+### Pendientes externos exactos y criterios de aceptación
+
+| Responsable / acceso                                              | Verificación pendiente                                                                                                                                                                                                                                                                                                                                                                  | CA / condición                                  |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| Administrador Vercel                                              | Confirmar Root Directory y Build Command efectivos por app; generador/scanner activo y solo variables públicas con scopes Production/Preview separados. Revisar overrides CDN-Cache-Control/Vercel-CDN-Cache-Control; tras despliegue autorizado comprobar no-store de ambas rutas y caché de bundles. El HTTP público posterior no requiere acceso admin, pero despliegue/settings sí. | CA-2/5; no-store aún no desplegado              |
+| Administrador Render/BD                                           | Acreditar secretos server-side distintos QA/producción, permisos mapit_app sin bypass RLS y owner Flyway separado; PR Previews de producción deshabilitados. Revisar logs, artefactos e imágenes históricos no disponibles localmente, sin mostrar valores.                                                                                                                             | CA-2/5; no se modifican configuraciones         |
+| Administrador Unleash                                             | Acreditar tipo frontend y scopes efectivos proyecto/entorno; separación respecto a SDK/admin; Frontend API permite evaluar mientras client/admin deniegan acceso con ese token. El formato sintáctico no prueba permisos. Sondeos públicos anteriores expiraron; no se vuelve a inferir su tipo.                                                                                        | CA-5; metadatos/permisos pendientes             |
+| Administrador del proveedor afectado, solo si confirma exposición | Autorizar y ejecutar revocación/rotación, revisión de accesos y eventual purga; conservar evidencia sin valores. No hay exposición privada productiva confirmada en este trabajo.                                                                                                                                                                                                       | CA-6 condicional                                |
+| Equipo, tras autorización de push/PR                              | Ejecutar CI del commit de esta rama: frontend/scanner/scripts/build, backend, integración, contrato y E2E/logging:smoke. Adjuntar captura de Checks verdes del PR según ticket-delivery. Actions no puede validar estos commits locales sin publicarlos; no se despacha main para atribuirle evidencia de esta rama.                                                                    | CA-7 y handoff; fuera de la autorización actual |
+
+CA-4 y la regresión local pendiente de CA-8 quedan acreditados por los tests focalizados y Nginx real; CA-2/5 conservan sus límites externos y CA-6 sigue condicional. No quedan fallos locales conocidos de MAP-339. **LISTO PARA PR en código y QA local**, con autorización de publicación, CI remoto y comprobaciones administrativas todavía pendientes; **HU-1.07 no se declara cerrada ni lista para merge**. Se conservan los ocho commits iniciales y las ramas protegidas; sin push, PR, merge, rebase, squash ni cambios remotos.
+
+Al finalizar se detienen únicamente los dos servidores host y los siete contenedores iniciados para esta QA; no se elimina ningún contenedor, imagen, volumen o disco ni se modifica la configuración de Docker. El daemon que ya estaba funcionando permanece activo. Revisión final del diff: 37 archivos de la rama, cero candidatos en líneas añadidas; diff-review-classified-final.json conserva solo categorías/rutas. Tipos E2E, lint focal, formato de los archivos modificados y git diff --check correctos.
