@@ -128,6 +128,7 @@ export class SpaceMonitor implements OnDestroy {
   protected readonly panelMotion = signal(false);
   private readonly panelToggle = viewChild<ElementRef<HTMLButtonElement>>('panelToggle');
   private readonly monitor = viewChild<ElementRef<HTMLDivElement>>('monitor');
+  private readonly sidePanel = viewChild<ElementRef<HTMLElement>>('sidePanel');
   private readonly tabList = viewChild<ElementRef<HTMLElement>>('tabList');
   protected readonly preview = signal<{
     id: SpaceElementId;
@@ -249,10 +250,27 @@ export class SpaceMonitor implements OnDestroy {
     this.panelMotion.set(animate);
     this.panelOpen.set(true);
     afterNextRender(
-      () =>
+      () => {
         this.tabList()
           ?.nativeElement.querySelector<HTMLButtonElement>('[aria-selected="true"]')
-          ?.focus(),
+          ?.focus();
+        const side = this.sidePanel()?.nativeElement;
+        const canvas = this.host()?.nativeElement;
+        if (side && canvas) {
+          const sideRect = side.getBoundingClientRect();
+          const canvasRect = canvas.getBoundingClientRect();
+          if (sideRect.top >= canvasRect.bottom - 4) {
+            const reducedMotion =
+              typeof window !== 'undefined' &&
+              typeof window.matchMedia === 'function' &&
+              window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            side.scrollIntoView?.({
+              block: 'nearest',
+              behavior: reducedMotion ? 'auto' : 'smooth',
+            });
+          }
+        }
+      },
       { injector: this.injector },
     );
   }
@@ -320,7 +338,13 @@ export class SpaceMonitor implements OnDestroy {
     }
     event.preventDefault();
     this.keepPreview();
-    this.preview.set({ id: elements[next]!.id, x: 64, y: 62, left: false });
+    const hostEl = this.host()?.nativeElement;
+    const width = hostEl?.clientWidth || 320;
+    const height = hostEl?.clientHeight || 240;
+    const cardWidth = Math.min(256, Math.max(160, width - 16));
+    const x = Math.max(8, Math.min(64, width - cardWidth - 8));
+    const y = Math.max(8, Math.min(62, height - 185));
+    this.preview.set({ id: elements[next]!.id, x, y, left: false });
   }
 
   protected handleEscape(event: Event): void {

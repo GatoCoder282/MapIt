@@ -1,6 +1,7 @@
 :host {
   display: block;
   min-width: 0;
+  container-type: inline-size;
 }
 .element-library {
   min-width: 0;
@@ -280,4 +281,12 @@ button:hover:not(:disabled):not([aria-pressed='true']) {
   width: 100%;
   height: auto;
   max-height: 1.5rem;
+}
+@container (min-width: 28rem) {
+  .categories {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cards {
+    grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+  }
 }

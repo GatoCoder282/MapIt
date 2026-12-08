@@ -21,6 +21,7 @@ import { FeatureFlagService } from '@mapit/feature-flags';
 import { ElementTypeIconComponent } from '@mapit/ui-kit';
 import {
   LucideCheck,
+  LucideChevronDown,
   LucideCopy,
   LucideClipboardPaste,
   LucideDroplet,
@@ -31,6 +32,8 @@ import {
   LucideMaximize,
   LucideMinus,
   LucideMousePointer2,
+  LucidePanelLeft,
+  LucidePanelRight,
   LucidePlus,
   LucideRedo2,
   LucideSave,
@@ -66,6 +69,7 @@ type EditorGuide = 'floor' | 'metadata' | 'geometry';
     FloorSetupGuide,
     ElementTypeIconComponent,
     LucideCheck,
+    LucideChevronDown,
     LucideCopy,
     LucideClipboardPaste,
     LucideDroplet,
@@ -76,6 +80,8 @@ type EditorGuide = 'floor' | 'metadata' | 'geometry';
     LucideMaximize,
     LucideMinus,
     LucideMousePointer2,
+    LucidePanelLeft,
+    LucidePanelRight,
     LucidePlus,
     LucideRedo2,
     LucideSave,
@@ -90,7 +96,7 @@ type EditorGuide = 'floor' | 'metadata' | 'geometry';
     '(document:keydown)': 'onShortcut($event)',
   },
   templateUrl: './map-editor-page.html',
-  styleUrl: './map-editor-page.scss',
+  styleUrls: ['./map-editor-page.scss', './map-editor-page-responsive.scss'],
 })
 export class MapEditorPageComponent implements OnDestroy {
   protected readonly localizeString = localizeString;
@@ -148,6 +154,12 @@ export class MapEditorPageComponent implements OnDestroy {
   protected readonly strings = STRINGS.spaces.editor;
   protected readonly typeLabels = STRINGS.spaces.elements.types;
   protected readonly panel = signal<'structure' | 'elements'>('structure');
+  private readonly initialCompact =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(max-width: 767px)').matches;
+  protected readonly structureOpen = signal(!this.initialCompact);
+  protected readonly propertiesOpen = signal(!this.initialCompact);
   protected readonly copied = signal(false);
   private readonly elementLibrary = viewChild(ElementLibraryComponent);
   protected readonly preview = signal(false);
@@ -192,6 +204,9 @@ export class MapEditorPageComponent implements OnDestroy {
   });
   protected readonly selectedFloor = computed(() =>
     this.store.floors().find((floor) => floor.id === this.store.selectedFloorId()),
+  );
+  protected readonly structureVisible = computed(
+    () => !this.preview() && (this.structureOpen() || !this.selectedFloor()),
   );
   protected readonly floorName = computed(() => this.selectedFloor()?.name);
   protected readonly floorDimensions = linkedSignal(() => {
@@ -407,6 +422,27 @@ export class MapEditorPageComponent implements OnDestroy {
     return this.propertiesCard()?.dirty() ?? false;
   }
 
+  protected openStructure(): void {
+    this.panel.set('structure');
+    this.structureOpen.set(true);
+  }
+
+  protected toggleStructurePanel(): void {
+    if (!this.selectedFloor()) return;
+    this.structureOpen.update((open) => !open);
+  }
+
+  protected togglePropertiesPanel(): void {
+    this.propertiesOpen.update((open) => !open);
+  }
+
+  protected onPropertiesToggle(event: Event): void {
+    const details = event.target as HTMLDetailsElement | null;
+    if (details && details.open !== this.propertiesOpen()) {
+      this.propertiesOpen.set(details.open);
+    }
+  }
+
   protected focusLibrary(): void {
     if (this.locked() || this.zoneId()) return;
     if (this.structureManager() && !this.structureManager()!.canDeactivate()) return;
@@ -416,6 +452,7 @@ export class MapEditorPageComponent implements OnDestroy {
     }
     if (!this.stageForms()) return;
     this.panel.set('elements');
+    this.structureOpen.set(true);
     if (!this.store.sectorId()) this.store.prepareFloorCanvas();
     afterNextRender(() => this.elementLibrary()?.focus(), { injector: this.injector });
   }
@@ -427,7 +464,10 @@ export class MapEditorPageComponent implements OnDestroy {
   protected openStyle(tab: 'style' | 'advanced'): void {
     const reason = this.stageElement();
     if (reason) this.showGuide(reason);
-    else this.propertiesTab.set(tab);
+    else {
+      this.propertiesTab.set(tab);
+      this.propertiesOpen.set(true);
+    }
   }
 
   private showGuide(reason: EditorGuide): void {
@@ -493,6 +533,7 @@ export class MapEditorPageComponent implements OnDestroy {
     }
     this.store.selectElement(id);
     if (id === null) this.propertiesTab.set('details');
+    else this.propertiesOpen.set(true);
     this.port.setSelectedElement(id);
   }
 
@@ -583,7 +624,7 @@ export class MapEditorPageComponent implements OnDestroy {
       return;
     }
     this.preview.update((value) => !value);
-    this.port.fitToViewport?.();
+    afterNextRender(() => this.port.fitToViewport?.(), { injector: this.injector });
   }
 
   protected openSaveTemplateDialog(): void {

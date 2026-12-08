@@ -42,6 +42,7 @@ describe('KonvaMapEngine', () => {
         createRadialGradient: () => ({ addColorStop() {} }),
         createPattern: () => ({}),
         getImageData: () => ({ data: new Uint8ClampedArray(4) }),
+        getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
       },
       {
         get(target, key) {
@@ -313,5 +314,158 @@ describe('KonvaMapEngine', () => {
     host.dispatchEvent(new Event('drop'));
     expect(drop).not.toHaveBeenCalled();
     engine.destroy();
+  });
+
+  it('supports wheel zoom, two-finger touch pinch zoom, and preserves selection on resize', () => {
+    let resizeCallback: ResizeObserverCallback | null = null;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          resizeCallback = cb;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    let rect = { width: 400, height: 300 };
+    vi.spyOn(host, 'getBoundingClientRect').mockImplementation(() => ({
+      x: 0,
+      y: 0,
+      width: rect.width,
+      height: rect.height,
+      top: 0,
+      left: 0,
+      right: rect.width,
+      bottom: rect.height,
+      toJSON: () => ({}),
+    }));
+
+    engine.mount(host, layout);
+    expect(host.style.touchAction).not.toBe('none');
+    engine.fitToViewport({ min: 0.2, max: 3 });
+    expect(host.style.touchAction).toBe('none');
+    const fittedZoom = engine.zoom();
+    engine.setSelectedElement(element.id);
+
+    // Resize while fitted re-fits cleanly and preserves selection.
+    rect = { width: 320, height: 240 };
+    resizeCallback!([], {} as ResizeObserver);
+    expect(engine.selectedElement()).toBe(element.id);
+    expect(engine.zoom()).toBeLessThan(fittedZoom);
+
+    // Wheel zoom in and out.
+    const beforeWheel = engine.zoom();
+    const wheelIn = new WheelEvent('wheel', {
+      clientX: 160,
+      clientY: 120,
+      deltaY: -120,
+      cancelable: true,
+    });
+    host.dispatchEvent(wheelIn);
+    expect(wheelIn.defaultPrevented).toBe(true);
+    expect(engine.zoom()).toBeGreaterThan(beforeWheel);
+
+    // Resize after manual zoom preserves center model point and selection without refitting.
+    const zoomedCenter = engine.viewportToModel({ x: 160, y: 120 });
+    const manualZoom = engine.zoom();
+    rect = { width: 640, height: 480 };
+    resizeCallback!([], {} as ResizeObserver);
+    expect(engine.zoom()).toBe(manualZoom);
+    expect(engine.selectedElement()).toBe(element.id);
+    const resizedCenter = engine.viewportToModel({ x: 320, y: 240 });
+    expect(resizedCenter.x).toBeCloseTo(zoomedCenter.x, 4);
+    expect(resizedCenter.y).toBeCloseTo(zoomedCenter.y, 4);
+
+    // Two-finger pinch zoom increases scale without mutating layout.
+    const dispatchTouch = (type: string, pointerId: number, clientX: number, clientY: number) => {
+      const ev = new Event(type, { bubbles: true, cancelable: true }) as PointerEvent;
+      Object.defineProperties(ev, {
+        pointerType: { value: 'touch' },
+        pointerId: { value: pointerId },
+        isPrimary: { value: pointerId === 1 },
+        button: { value: 0 },
+        clientX: { value: clientX },
+        clientY: { value: clientY },
+      });
+      host.dispatchEvent(ev);
+    };
+    const beforePinch = engine.zoom();
+    dispatchTouch('pointerdown', 1, 200, 240);
+    dispatchTouch('pointerdown', 2, 300, 240);
+    dispatchTouch('pointermove', 2, 400, 240);
+    dispatchTouch('pointerup', 2, 400, 240);
+    dispatchTouch('pointerup', 1, 200, 240);
+    expect(engine.zoom()).toBeGreaterThan(beforePinch);
+    expect(engine.selectedElement()).toBe(element.id);
+    expect(engine.exportLayout()).toEqual(layout);
+
+    engine.destroy();
+    expect(host.style.touchAction).toBe('');
+  });
+
+  it('preserves 1:1 model coordinates and native scroll when camera mode is never activated', () => {
+    let resizeCallback: ResizeObserverCallback | null = null;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          resizeCallback = cb;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    let rect = { width: 730, height: 320 };
+    vi.spyOn(host, 'getBoundingClientRect').mockImplementation(() => ({
+      x: 0,
+      y: 0,
+      width: rect.width,
+      height: rect.height,
+      top: 0,
+      left: 0,
+      right: rect.width,
+      bottom: rect.height,
+      toJSON: () => ({}),
+    }));
+    Object.defineProperty(host, 'clientWidth', { configurable: true, value: 730 });
+    Object.defineProperty(host, 'clientHeight', { configurable: true, value: 320 });
+
+    engine.mount(host, { ...layout, size: { width: 500, height: 320 } });
+    expect(host.style.touchAction).not.toBe('none');
+
+    // Simulate host settling from parent width (730) to explicit layout width (500) without fitToViewport.
+    rect = { width: 500, height: 320 };
+    resizeCallback!([], {} as ResizeObserver);
+
+    expect(layer().position()).toEqual({ x: 0, y: 0 });
+    expect(engine.zoom()).toBe(1);
+    expect(engine.viewportToModel({ x: 395, y: 80 })).toEqual({ x: 395, y: 80 });
+
+    // Wheel events remain unintercepted so scrollable containers keep working.
+    const wheel = new WheelEvent('wheel', {
+      clientX: 250,
+      clientY: 160,
+      deltaY: -120,
+      cancelable: true,
+    });
+    host.dispatchEvent(wheel);
+    expect(wheel.defaultPrevented).toBe(false);
+    expect(engine.zoom()).toBe(1);
+  });
+
+  it('uses larger transformer anchors on coarse-pointer touch devices', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(pointer: coarse)',
+      media: query,
+      onchange: null,
+      addListener() {},
+      removeListener() {},
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent: () => false,
+    }));
+    engine.mount(host, layout);
+    expect(engine['transformer']!.anchorSize()).toBe(18);
   });
 });
