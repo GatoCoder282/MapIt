@@ -441,6 +441,7 @@ export interface FloorZoneEntry {
     }
     .tabs {
       display: flex;
+      flex-wrap: wrap;
       gap: 0.25rem;
       margin-block-end: 1rem;
       padding: 0.25rem;
@@ -712,7 +713,12 @@ export interface FloorZoneEntry {
     }
     @media (max-width: 48rem) {
       .embedded aside {
-        max-height: 29rem;
+        max-height: none;
+        overflow: visible;
+      }
+      button,
+      summary {
+        min-height: 2.75rem;
       }
       .onboarding aside {
         max-height: none;

@@ -1396,6 +1396,8 @@ export const STRINGS_EN = {
         floorSetupSelect: 'Select the floor to open its plan.',
         noSectors: 'This floor has no sectors.',
         duplicate: 'Duplicate',
+        toggleStructurePanel: 'Show or hide structure and elements panel',
+        togglePropertiesPanel: 'Show or hide properties panel',
       },
       monitor: {
         quickBooking: {

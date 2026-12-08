@@ -1389,6 +1389,8 @@ export const STRINGS_JA = {
         floorSetupSelect: 'フロアを選択して図面を開きます。',
         noSectors: 'このフロアに区画はありません。',
         duplicate: '複製',
+        toggleStructurePanel: '構成と要素パネルの表示を切り替え',
+        togglePropertiesPanel: 'プロパティパネルの表示を切り替え',
       },
       monitor: {
         quickBooking: {

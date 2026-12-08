@@ -221,6 +221,7 @@
 
   <div class="side-slot" [class.is-open]="panelOpen()" [attr.inert]="panelOpen() ? null : ''">
     <aside
+      #sidePanel
       id="map-options-panel"
       class="monitor-side"
       [attr.aria-label]="strings.panelLabel"

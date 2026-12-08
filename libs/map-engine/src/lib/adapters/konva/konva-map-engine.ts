@@ -249,6 +249,11 @@ function createSectorNode(
 }
 
 function createTransformer(layer: Konva.Layer): Konva.Transformer {
+  const coarse =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches;
+  const anchorSize = coarse ? 18 : 12;
   const transformer = new Konva.Transformer({
     enabledAnchors: [
       'top-left',
@@ -263,10 +268,10 @@ function createTransformer(layer: Konva.Layer): Konva.Transformer {
     borderEnabled: true,
     rotateEnabled: true,
     rotationSnaps: [0, 45, 90, 135, 180, 225, 270, 315],
-    anchorSize: 12,
+    anchorSize,
     // HU-4.01 v2: manejadores círculos/píldoras blancas con borde azul
     // (anchorCornerRadius alto ≈ círculo; anchorShape no existe en este Konva).
-    anchorCornerRadius: 6,
+    anchorCornerRadius: anchorSize / 2,
     anchorStroke: '#2563eb',
     anchorFill: '#ffffff',
     anchorStrokeWidth: 2,
@@ -275,7 +280,7 @@ function createTransformer(layer: Konva.Layer): Konva.Transformer {
     borderDash: [],
     keepRatio: false,
     centeredScaling: false,
-    rotateAnchorOffset: 20,
+    rotateAnchorOffset: coarse ? 28 : 20,
     padding: 5,
     ignoreStroke: true,
     visible: false,
@@ -421,9 +426,22 @@ export class KonvaMapEngine implements MapEnginePort {
 
   fitToViewport(limits = this.cameraLimits): void {
     if (!this.stage) return;
+    if (this.hostElement) {
+      const rect = this.hostElement.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        if (
+          Math.abs(rect.width - this.stage.width()) >= 0.5 ||
+          Math.abs(rect.height - this.stage.height()) >= 0.5
+        ) {
+          this.stage.size({ width: rect.width, height: rect.height });
+        }
+      }
+    }
     this.cameraLimits = limits;
     const { width, height } = this.layout().size;
-    const margin = this.operational || this.layoutFinish ? 52 : 40;
+    if (!width || !height || !this.stage.width() || !this.stage.height()) return;
+    const compact = this.stage.width() < 380;
+    const margin = compact ? 24 : this.operational || this.layoutFinish ? 52 : 40;
     const scale = this.clampZoom(
       Math.min(
         (this.stage.width() - margin) / width,
@@ -479,7 +497,7 @@ export class KonvaMapEngine implements MapEnginePort {
     this.panning = enabled;
     if (this.hostElement) {
       this.hostElement.style.cursor = enabled ? 'grab' : '';
-      this.hostElement.style.touchAction = enabled ? 'none' : '';
+      this.hostElement.style.touchAction = 'none';
     }
     this.elementsLayer?.listening(!enabled);
     this.syncEditableState();
@@ -516,21 +534,82 @@ export class KonvaMapEngine implements MapEnginePort {
       const rect = host.getBoundingClientRect();
       return { x: event.clientX - rect.left, y: event.clientY - rect.top };
     };
+    const safeCapture = (pointerId: number): void => {
+      try {
+        host.setPointerCapture?.(pointerId);
+      } catch {
+        // Synthetic events or unsupported environments may reject pointer capture.
+      }
+    };
+    const touchPointers = new Map<number, Point>();
     let pan: { id: number; start: Point; origin: Point } | null = null;
+    let pinch: { distance: number; midpoint: Point } | null = null;
+    const pinchGeometry = (): { distance: number; midpoint: Point } | null => {
+      const values = [...touchPointers.values()];
+      if (values.length < 2) return null;
+      const [a, b] = values;
+      if (!a || !b) return null;
+      return {
+        distance: Math.hypot(b.x - a.x, b.y - a.y),
+        midpoint: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+      };
+    };
+    const releasePointer = (pointerId: number): void => {
+      touchPointers.delete(pointerId);
+      if (touchPointers.size < 2) pinch = null;
+      if (pan?.id === pointerId) pan = null;
+    };
     host.addEventListener(
       'pointerdown',
       (event) => {
-        if (!this.panning || !event.isPrimary || event.button !== 0 || !this.elementsLayer) return;
-        pan = { id: event.pointerId, start: point(event), origin: this.elementsLayer.position() };
-        host.setPointerCapture(event.pointerId);
+        const current = point(event);
+        if (event.pointerType === 'touch') {
+          touchPointers.set(event.pointerId, current);
+          if (touchPointers.size === 2) {
+            pan = null;
+            this.elementsLayer?.getChildren().forEach((child) => {
+              if (child.isDragging()) child.stopDrag();
+            });
+            pinch = pinchGeometry();
+            safeCapture(event.pointerId);
+            return;
+          }
+        }
+        if (
+          !this.panning ||
+          !event.isPrimary ||
+          (event.pointerType !== 'touch' && event.button !== 0) ||
+          !this.elementsLayer
+        ) {
+          return;
+        }
+        pan = { id: event.pointerId, start: current, origin: this.elementsLayer.position() };
+        safeCapture(event.pointerId);
       },
       options,
     );
     host.addEventListener(
       'pointermove',
       (event) => {
-        if (!this.panning || !pan || event.pointerId !== pan.id) return;
         const current = point(event);
+        if (event.pointerType === 'touch' && touchPointers.has(event.pointerId)) {
+          touchPointers.set(event.pointerId, current);
+          if (touchPointers.size === 2 && pinch && this.elementsLayer) {
+            const next = pinchGeometry();
+            if (next && pinch.distance > 0 && next.distance > 0) {
+              const modelAnchor = this.viewportToModel(pinch.midpoint);
+              const scale = this.clampZoom(this.zoom() * (next.distance / pinch.distance));
+              this.fitted = false;
+              this.applyCamera(scale, {
+                x: next.midpoint.x - modelAnchor.x * scale,
+                y: next.midpoint.y - modelAnchor.y * scale,
+              });
+              pinch = next;
+            }
+            return;
+          }
+        }
+        if (!this.panning || !pan || event.pointerId !== pan.id) return;
         this.fitted = false;
         this.applyCamera(this.zoom(), {
           x: pan.origin.x + current.x - pan.start.x,
@@ -539,12 +618,22 @@ export class KonvaMapEngine implements MapEnginePort {
       },
       options,
     );
+    host.addEventListener('pointerup', (event) => releasePointer(event.pointerId), options);
+    host.addEventListener('pointercancel', (event) => releasePointer(event.pointerId), options);
     host.addEventListener(
       'lostpointercapture',
-      () => {
-        pan = null;
-      },
+      (event) => releasePointer(event.pointerId),
       options,
+    );
+    host.addEventListener(
+      'wheel',
+      (event) => {
+        if (!this.stage || !this.elementsLayer || event.deltaY === 0) return;
+        event.preventDefault();
+        const factor = event.deltaY < 0 ? 1.1 : 1 / 1.1;
+        this.zoomAt(factor, point(event));
+      },
+      { signal: this.viewportEvents.signal, passive: false },
     );
   }
   private stage: Konva.Stage | null = null;
@@ -619,6 +708,7 @@ export class KonvaMapEngine implements MapEnginePort {
       this.destroy();
     }
     this.hostElement = host;
+    host.style.touchAction = 'none';
 
     this.stage = new Konva.Stage({
       container: host as HTMLDivElement,
@@ -697,8 +787,19 @@ export class KonvaMapEngine implements MapEnginePort {
       if (this.hostElement && this.stage) {
         const { width, height } = this.hostElement.getBoundingClientRect();
         if (!width || !height) return;
+        const prevWidth = this.stage.width();
+        const prevHeight = this.stage.height();
+        if (Math.abs(width - prevWidth) < 0.5 && Math.abs(height - prevHeight) < 0.5) return;
         this.stage.size({ width, height });
-        if (this.fitted) this.fitToViewport();
+        if (this.fitted) {
+          this.fitToViewport();
+        } else if (this.elementsLayer) {
+          const current = this.elementsLayer.position();
+          this.applyCamera(this.zoom(), {
+            x: current.x + (width - prevWidth) / 2,
+            y: current.y + (height - prevHeight) / 2,
+          });
+        }
       }
     });
     this.resizeObserver.observe(this.hostElement);
@@ -1805,6 +1906,10 @@ export class KonvaMapEngine implements MapEnginePort {
     this.viewportEvents?.abort();
     this.viewportEvents = null;
     this.setPanning(false);
+    if (this.hostElement) {
+      this.hostElement.style.touchAction = '';
+      this.hostElement.style.cursor = '';
+    }
     this.fitted = false;
     this.cameraZoom.set(1);
     this.showGrid = true;

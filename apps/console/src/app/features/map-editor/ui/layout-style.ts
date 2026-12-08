@@ -707,7 +707,11 @@ interface PendingApplication {
         grid-template-columns: minmax(0, 1fr);
       }
       .preset-grid {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .style-row {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.3rem;
       }
     }
     .preset-grid button {
@@ -1026,6 +1030,18 @@ interface PendingApplication {
       background: var(--mapit-editor-selection-soft);
       border-color: var(--mapit-editor-selection);
       color: var(--mapit-color-primary-hover);
+    }
+    @media (pointer: coarse) {
+      .swatches button,
+      .swatches input[type='color'] {
+        min-height: 2.25rem;
+        width: 2.25rem;
+      }
+      button,
+      select,
+      input {
+        min-height: 2.625rem;
+      }
     }
     p {
       color: var(--mapit-color-text-variant);
