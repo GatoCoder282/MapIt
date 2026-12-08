@@ -149,7 +149,8 @@ test('Monitor y Editor son responsivos en móvil, tablet y escritorio y conserva
   await expect(page.getByRole('heading', { name: 'Mapa', exact: true })).toBeVisible({
     timeout: 30_000,
   });
-  await expect(page.getByTestId('monitor-count-AVAILABLE')).toHaveText('1');
+  // Mesa 06 (TABLE) + BAR are both reservable and default to AVAILABLE.
+  await expect(page.getByTestId('monitor-count-AVAILABLE')).toHaveText('2');
 
   // Select central table and verify zoom/fit controls + options panel in mobile.
   await assertValidCanvasBounds(page, 'monitor-canvas');

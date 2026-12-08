@@ -32,5 +32,8 @@
   - `pnpm exec ng test console --no-watch --include "**/space-monitor.spec.ts" --include "**/map-editor-page.spec.ts" --include "**/staff-shell.spec.ts" --include "**/strings.spec.ts"`: ✔ 36/36 passed.
   - `pnpm --filter @mapit/e2e exec tsc --noEmit`: ✔ sin errores.
   - `pnpm check`: ✔ **Todo en verde** (formato Prettier, ESLint `--max-warnings=0`, TypeScript `console` + `public-web`, Vitest `console` + `public-web` + `libs`, builds de producción `console` + `public-web`, contrato API y backend Gradle build + tests + ArchUnit).
+- **2026-12-08 — Fix de fallos E2E en CI (Playwright):**
+  - `public-web/availability.spec.ts`: `PublicMap` usa `KonvaMapEngine` en modo 1:1 dentro de `.map-scroll` sin activar cámara (`fitToViewport`). Cuando `.map-host` ajustaba su ancho inicial al del sector (`500 px`), `setupResizeObserver()` desplazaba `elementsLayer` con `(width - prevWidth) / 2` y capturaba `wheel`/`touch-action: none`. Se restringió el re-centrado en resize, el zoom con rueda y el pinch-zoom a cuando el modo cámara está activo (`cameraActive`), manteniendo 1:1 y scroll nativo en `PublicMap`.
+  - `console/map-responsive.spec.ts`: `BAR` es reservable en `TYPE_DEFAULTS` y nace en estado `AVAILABLE`, por lo que el sector del test tiene `2` elementos disponibles (`Mesa 06` + `BAR`). Se corrigió la aserción `monitor-count-AVAILABLE` de `'1'` a `'2'`.
 - **Pendiente para cierre de PR (`ticket-delivery`):**
   - Correr `pnpm --filter @mapit/e2e exec playwright test --project=console tests/console/map-responsive.spec.ts` (y `--project=console-tablet`) contra stack levantado o en CI del PR, y adjuntar en el PR las capturas por viewport + captura de checks en verde.

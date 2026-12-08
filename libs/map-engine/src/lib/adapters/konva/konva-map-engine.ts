@@ -297,6 +297,7 @@ export class KonvaMapEngine implements MapEnginePort {
   readonly zoom = this.cameraZoom.asReadonly();
   private cameraLimits = { min: 0.05, max: 4 };
   private fitted = false;
+  private cameraActive = false;
   private panning = false;
   private showGrid = true;
   private operational = false;
@@ -424,8 +425,14 @@ export class KonvaMapEngine implements MapEnginePort {
   }
   private viewportEvents: AbortController | null = null;
 
+  private activateCamera(): void {
+    this.cameraActive = true;
+    if (this.hostElement) this.hostElement.style.touchAction = 'none';
+  }
+
   fitToViewport(limits = this.cameraLimits): void {
     if (!this.stage) return;
+    this.activateCamera();
     if (this.hostElement) {
       const rect = this.hostElement.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
@@ -495,9 +502,10 @@ export class KonvaMapEngine implements MapEnginePort {
 
   setPanning(enabled: boolean): void {
     this.panning = enabled;
+    if (enabled) this.activateCamera();
     if (this.hostElement) {
       this.hostElement.style.cursor = enabled ? 'grab' : '';
-      this.hostElement.style.touchAction = 'none';
+      this.hostElement.style.touchAction = enabled || this.cameraActive ? 'none' : '';
     }
     this.elementsLayer?.listening(!enabled);
     this.syncEditableState();
@@ -509,6 +517,7 @@ export class KonvaMapEngine implements MapEnginePort {
   }
 
   private zoomAt(factor: number, point: Point): void {
+    this.activateCamera();
     const model = this.viewportToModel(point);
     const scale = this.clampZoom(this.zoom() * factor);
     this.fitted = false;
@@ -563,7 +572,7 @@ export class KonvaMapEngine implements MapEnginePort {
       'pointerdown',
       (event) => {
         const current = point(event);
-        if (event.pointerType === 'touch') {
+        if (this.cameraActive && event.pointerType === 'touch') {
           touchPointers.set(event.pointerId, current);
           if (touchPointers.size === 2) {
             pan = null;
@@ -628,7 +637,7 @@ export class KonvaMapEngine implements MapEnginePort {
     host.addEventListener(
       'wheel',
       (event) => {
-        if (!this.stage || !this.elementsLayer || event.deltaY === 0) return;
+        if (!this.cameraActive || !this.stage || !this.elementsLayer || event.deltaY === 0) return;
         event.preventDefault();
         const factor = event.deltaY < 0 ? 1.1 : 1 / 1.1;
         this.zoomAt(factor, point(event));
@@ -708,7 +717,6 @@ export class KonvaMapEngine implements MapEnginePort {
       this.destroy();
     }
     this.hostElement = host;
-    host.style.touchAction = 'none';
 
     this.stage = new Konva.Stage({
       container: host as HTMLDivElement,
@@ -793,7 +801,7 @@ export class KonvaMapEngine implements MapEnginePort {
         this.stage.size({ width, height });
         if (this.fitted) {
           this.fitToViewport();
-        } else if (this.elementsLayer) {
+        } else if (this.cameraActive && this.elementsLayer) {
           const current = this.elementsLayer.position();
           this.applyCamera(this.zoom(), {
             x: current.x + (width - prevWidth) / 2,
@@ -1905,12 +1913,13 @@ export class KonvaMapEngine implements MapEnginePort {
     this.layoutFinish = false;
     this.viewportEvents?.abort();
     this.viewportEvents = null;
+    this.cameraActive = false;
+    this.fitted = false;
     this.setPanning(false);
     if (this.hostElement) {
       this.hostElement.style.touchAction = '';
       this.hostElement.style.cursor = '';
     }
-    this.fitted = false;
     this.cameraZoom.set(1);
     this.showGrid = true;
     this._selectedElement.set(null);

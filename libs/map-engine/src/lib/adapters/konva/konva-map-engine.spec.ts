@@ -342,8 +342,9 @@ describe('KonvaMapEngine', () => {
     }));
 
     engine.mount(host, layout);
-    expect(host.style.touchAction).toBe('none');
+    expect(host.style.touchAction).not.toBe('none');
     engine.fitToViewport({ min: 0.2, max: 3 });
+    expect(host.style.touchAction).toBe('none');
     const fittedZoom = engine.zoom();
     engine.setSelectedElement(element.id);
 
@@ -401,6 +402,56 @@ describe('KonvaMapEngine', () => {
 
     engine.destroy();
     expect(host.style.touchAction).toBe('');
+  });
+
+  it('preserves 1:1 model coordinates and native scroll when camera mode is never activated', () => {
+    let resizeCallback: ResizeObserverCallback | null = null;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          resizeCallback = cb;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    let rect = { width: 730, height: 320 };
+    vi.spyOn(host, 'getBoundingClientRect').mockImplementation(() => ({
+      x: 0,
+      y: 0,
+      width: rect.width,
+      height: rect.height,
+      top: 0,
+      left: 0,
+      right: rect.width,
+      bottom: rect.height,
+      toJSON: () => ({}),
+    }));
+    Object.defineProperty(host, 'clientWidth', { configurable: true, value: 730 });
+    Object.defineProperty(host, 'clientHeight', { configurable: true, value: 320 });
+
+    engine.mount(host, { ...layout, size: { width: 500, height: 320 } });
+    expect(host.style.touchAction).not.toBe('none');
+
+    // Simulate host settling from parent width (730) to explicit layout width (500) without fitToViewport.
+    rect = { width: 500, height: 320 };
+    resizeCallback!([], {} as ResizeObserver);
+
+    expect(layer().position()).toEqual({ x: 0, y: 0 });
+    expect(engine.zoom()).toBe(1);
+    expect(engine.viewportToModel({ x: 395, y: 80 })).toEqual({ x: 395, y: 80 });
+
+    // Wheel events remain unintercepted so scrollable containers keep working.
+    const wheel = new WheelEvent('wheel', {
+      clientX: 250,
+      clientY: 160,
+      deltaY: -120,
+      cancelable: true,
+    });
+    host.dispatchEvent(wheel);
+    expect(wheel.defaultPrevented).toBe(false);
+    expect(engine.zoom()).toBe(1);
   });
 
   it('uses larger transformer anchors on coarse-pointer touch devices', () => {
