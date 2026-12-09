@@ -1,12 +1,17 @@
 package com.mapit.platform.infrastructure.flags;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Arrays;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import com.mapit.shared.flags.FeatureFlag;
@@ -53,5 +58,43 @@ class UnleashFeatureFlagAdapterTest {
         .filter(status -> status != ClientFeaturesResponse.Status.UNAVAILABLE).findFirst().orElseThrow());
     availability.togglesFetched(recovered);
     assertThat(adapter.isEnabled(FeatureFlag.BUSINESS_APPLICATIONS)).isTrue();
+  }
+
+  @Test
+  void vertical_hotel_usa_el_tenant_y_respeta_un_off_explicito() {
+    Unleash unleash = mock(Unleash.class);
+    when(unleash.isEnabled(eq(FeatureFlag.VERTICAL_HOTEL.clave()), any(UnleashContext.class), eq(true)))
+        .thenAnswer(invocation -> {
+          UnleashContext context = invocation.getArgument(1);
+          return "tenant-a".equals(context.getProperties().get(UnleashFeatureFlagAdapter.TENANT_PROPERTY));
+        });
+    var transport = new UnleashLoggingSubscriber();
+    var adapter = new UnleashFeatureFlagAdapter(unleash, transport,
+        new MyAccountFlagAvailability(System::nanoTime, transport));
+
+    assertThat(adapter.isEnabledFor(FeatureFlag.VERTICAL_HOTEL, TenantId.of("tenant-a"))).isTrue();
+    assertThat(adapter.isEnabledFor(FeatureFlag.VERTICAL_HOTEL, TenantId.of("tenant-b"))).isFalse();
+
+    ArgumentCaptor<UnleashContext> contexts = ArgumentCaptor.forClass(UnleashContext.class);
+    verify(unleash, times(2)).isEnabled(eq(FeatureFlag.VERTICAL_HOTEL.clave()), contexts.capture(), eq(true));
+    assertThat(contexts.getAllValues())
+        .extracting(context -> context.getProperties().get(UnleashFeatureFlagAdapter.TENANT_PROPERTY))
+        .containsExactly("tenant-a", "tenant-b");
+  }
+
+  @Test
+  void verticales_delegan_el_default_true_cuando_el_sdk_lo_aplica() {
+    Unleash unleash = mock(Unleash.class);
+    when(unleash.isEnabled(any(String.class), any(UnleashContext.class), eq(true)))
+        .thenAnswer(invocation -> invocation.getArgument(2));
+    var transport = new UnleashLoggingSubscriber();
+    var adapter = new UnleashFeatureFlagAdapter(unleash, transport,
+        new MyAccountFlagAvailability(System::nanoTime, transport));
+    TenantId tenant = TenantId.of("tenant-a");
+
+    assertThat(adapter.isEnabledFor(FeatureFlag.VERTICAL_HOTEL, tenant)).isTrue();
+    assertThat(adapter.isEnabledFor(FeatureFlag.VERTICAL_EVENT_HALL, tenant)).isTrue();
+    verify(unleash).isEnabled(eq(FeatureFlag.VERTICAL_HOTEL.clave()), any(UnleashContext.class), eq(true));
+    verify(unleash).isEnabled(eq(FeatureFlag.VERTICAL_EVENT_HALL.clave()), any(UnleashContext.class), eq(true));
   }
 }

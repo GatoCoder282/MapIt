@@ -236,12 +236,21 @@ class SpaceElementApiIntegrationTest {
   // ===== CA-4 — validación por vertical =====
 
   @Test
-  void room_en_un_restaurante_es_400_y_butaca_en_salon_es_201() {
+  void room_y_seat_en_restaurante_son_400_y_butaca_en_salon_es_201() {
     client()
         .post()
         .uri("/api/v1/sectors/{s}/elements", SECTOR_ID)
         .contentType(MediaType.APPLICATION_JSON)
         .body("{\"type\":\"ROOM\",\"x\":1,\"y\":1,\"width\":20.0,\"height\":20.0,\"rotation\":0.0}")
+        .exchange()
+        .expectStatus()
+        .isBadRequest();
+
+    client()
+        .post()
+        .uri("/api/v1/sectors/{s}/elements", SECTOR_ID)
+        .contentType(MediaType.APPLICATION_JSON)
+        .body("{\"type\":\"SEAT\",\"x\":1,\"y\":1,\"width\":20.0,\"height\":20.0,\"rotation\":0.0}")
         .exchange()
         .expectStatus()
         .isBadRequest();
