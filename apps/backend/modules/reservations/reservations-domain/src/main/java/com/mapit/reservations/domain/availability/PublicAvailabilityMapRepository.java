@@ -7,6 +7,11 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 public interface PublicAvailabilityMapRepository {
-  Optional<PublicAvailabilityMap> find(String tenantSlug, String establishmentSlug, LocalDate date,
-      @Nullable LocalTime startTime, @Nullable LocalTime endTime);
+  Optional<PublicAvailabilityMap> find(
+      String tenantSlug,
+      String establishmentSlug,
+      LocalDate date,
+      @Nullable LocalDate endDate,
+      @Nullable LocalTime startTime,
+      @Nullable LocalTime endTime);
 }

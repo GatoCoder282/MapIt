@@ -23,10 +23,31 @@ class ReservationResourceTest {
 
   @Test
   void reservabilityUsesTheEstablishmentProfile() {
-    assertThat(resource(Vertical.EVENT_HALL, ReservationResource.Kind.STAGE).isReservable()).isFalse();
-    assertThat(resource(Vertical.HOTEL, ReservationResource.Kind.TABLE).isReservable()).isFalse();
-    assertThat(resource(Vertical.HOTEL, ReservationResource.Kind.ROOM).isReservable()).isTrue();
+    assertThat(resource(Vertical.RESTAURANT, ReservationResource.Kind.TABLE).isReservable()).isTrue();
+    assertThat(resource(Vertical.RESTAURANT, ReservationResource.Kind.BAR).isReservable()).isTrue();
+    assertThat(resource(Vertical.RESTAURANT, ReservationResource.Kind.SECTOR_ZONE).isReservable()).isTrue();
+    assertThat(resource(Vertical.RESTAURANT, ReservationResource.Kind.STAGE).isReservable()).isFalse();
+    assertThat(resource(Vertical.RESTAURANT, ReservationResource.Kind.DECOR).isReservable()).isFalse();
+    assertThat(resource(Vertical.RESTAURANT, ReservationResource.Kind.SEAT).isReservable()).isFalse();
+    assertThat(resource(Vertical.RESTAURANT, ReservationResource.Kind.ROOM).isReservable()).isFalse();
+
+    assertThat(resource(Vertical.NIGHTCLUB, ReservationResource.Kind.TABLE).isReservable()).isTrue();
+    assertThat(resource(Vertical.NIGHTCLUB, ReservationResource.Kind.BAR).isReservable()).isTrue();
+    assertThat(resource(Vertical.NIGHTCLUB, ReservationResource.Kind.SECTOR_ZONE).isReservable()).isTrue();
+    assertThat(resource(Vertical.NIGHTCLUB, ReservationResource.Kind.STAGE).isReservable()).isFalse();
+    assertThat(resource(Vertical.NIGHTCLUB, ReservationResource.Kind.DECOR).isReservable()).isFalse();
+
     assertThat(resource(Vertical.EVENT_HALL, ReservationResource.Kind.SEAT).isReservable()).isTrue();
+    assertThat(resource(Vertical.EVENT_HALL, ReservationResource.Kind.TABLE).isReservable()).isTrue();
+    assertThat(resource(Vertical.EVENT_HALL, ReservationResource.Kind.SECTOR_ZONE).isReservable()).isTrue();
+    assertThat(resource(Vertical.EVENT_HALL, ReservationResource.Kind.BAR).isReservable()).isFalse();
+    assertThat(resource(Vertical.EVENT_HALL, ReservationResource.Kind.STAGE).isReservable()).isFalse();
+    assertThat(resource(Vertical.EVENT_HALL, ReservationResource.Kind.DECOR).isReservable()).isFalse();
+
+    assertThat(resource(Vertical.HOTEL, ReservationResource.Kind.ROOM).isReservable()).isTrue();
+    assertThat(resource(Vertical.HOTEL, ReservationResource.Kind.TABLE).isReservable()).isFalse();
+    assertThat(resource(Vertical.HOTEL, ReservationResource.Kind.DECOR).isReservable()).isFalse();
+
     var legacy = new ReservationResource(UUID.randomUUID(), UUID.randomUUID(),
         ReservationResource.Kind.STAGE, ReservationResource.OperationalState.AVAILABLE);
     assertThat(legacy.isReservable()).isFalse();

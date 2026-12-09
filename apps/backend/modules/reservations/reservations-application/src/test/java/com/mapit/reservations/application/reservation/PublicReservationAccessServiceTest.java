@@ -172,7 +172,11 @@ class PublicReservationAccessServiceTest {
 
   private static final class Resources implements ReservationResourceRepository {
     ReservationResource.OperationalState state = ReservationResource.OperationalState.AVAILABLE;
-    @Override public boolean establishmentExists(TenantId tenant,UUID venue) { return TENANT.equals(tenant) && VENUE.equals(venue); }
+    @Override public Optional<ReservationEstablishment> findEstablishment(TenantId tenant, UUID venue) {
+      return TENANT.equals(tenant) && VENUE.equals(venue)
+          ? Optional.of(new ReservationEstablishment(venue, com.mapit.shared.vertical.Vertical.RESTAURANT, "UTC"))
+          : Optional.empty();
+    }
     @Override public List<ReservationResource> findAliveByIds(TenantId tenant,Collection<UUID> elements) {
       return List.of(new ReservationResource(ELEMENT,VENUE,ReservationResource.Kind.TABLE,state));
     }

@@ -2501,15 +2501,21 @@ paths:
         - { name: establishmentSlug, in: path, required: true, schema: { type: string } }
         - { name: date, in: query, required: true, schema: { type: string, format: date } }
         - {
+            name: endDate,
+            in: query,
+            description: "Fecha local de fin (YYYY-MM-DD). Obligatoria en estadías de hotel (`STAY`) y opcional en `NIGHT`/`EVENT` para fijar el día de cierre.",
+            schema: { type: string, format: date },
+          }
+        - {
             name: startTime,
             in: query,
-            description: "Hora local de inicio (HH:mm). En restaurantes puede usarse sola como hora de llegada.",
+            description: "Hora local de inicio (HH:mm). En restaurantes puede usarse sola como hora de llegada; en `STAY` es opcional y usa el check-in por defecto del perfil (`15:00`).",
             schema: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
           }
         - {
             name: endTime,
             in: query,
-            description: "Hora local de fin (HH:mm). Si solo se indica la llegada de un restaurante, se calculan 90 minutos. Al omitir ambos horarios se consulta el día completo.",
+            description: "Hora local de fin (HH:mm). En restaurantes, si se omite se calculan 90 minutos. En `NIGHT`/`EVENT`, si `endTime <= startTime` y no se envía `endDate`, termina al día siguiente. En `STAY` es opcional y usa el check-out por defecto (`12:00`). Al omitir todos los horarios y `endDate` se consulta el día completo.",
             schema: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
           }
       responses:
@@ -2561,6 +2567,13 @@ paths:
           in: query
           required: true
           description: Día local del establecimiento en formato ISO 8601 (YYYY-MM-DD).
+          schema:
+            type: string
+            format: date
+        - name: endDate
+          in: query
+          required: false
+          description: Fecha local de salida opcional (YYYY-MM-DD), usada en estadías de hotel (`STAY`).
           schema:
             type: string
             format: date
@@ -2623,6 +2636,8 @@ paths:
                 $ref: "#/components/schemas/PublicReservation"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/VerticalDisabled"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
@@ -2889,7 +2904,11 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          description: Sin permisos para el establecimiento o vertical deshabilitada en Unleash (`vertical-disabled`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
@@ -5983,11 +6002,13 @@ components:
           establishmentSlug,
           timezone,
           date,
+          endDate,
           startTime,
           endTime,
           startsAt,
           endsAt,
           mode,
+          vertical,
           floors,
         ]
       properties:
@@ -5997,11 +6018,13 @@ components:
         establishmentSlug: { type: string }
         timezone: { type: string }
         date: { type: string, format: date }
+        endDate: { type: string, format: date }
         startTime: { type: [string, "null"] }
         endTime: { type: [string, "null"] }
         startsAt: { type: string, format: date-time }
         endsAt: { type: string, format: date-time }
         mode: { type: string, enum: [DAY, INTERVAL] }
+        vertical: { $ref: "#/components/schemas/VerticalProfile" }
         floors:
           type: array
           items: { $ref: "#/components/schemas/PublicMapFloor" }
@@ -6153,28 +6176,36 @@ components:
           readOnly: true
         type:
           type: string
-          enum: [TABLE, BAR, SECTOR_ZONE, STAGE, SEAT, ROOM]
+          enum: [TABLE, BAR, SECTOR_ZONE, SEAT, ROOM]
 
     PublicReservationCreateRequest:
       type: object
-      required: [date, startTime, spaceElementIds, customer]
+      required: [date, spaceElementIds, customer]
       additionalProperties: false
-      description: Reserva anónima con fecha y horas locales del establecimiento.
+      description: Reserva anónima con fecha y horas locales del establecimiento, validada según la vertical operativa.
       properties:
         date:
           type: string
           format: date
-          description: Día local del establecimiento (YYYY-MM-DD).
+          description: Día local de inicio (YYYY-MM-DD).
+        endDate:
+          type: [string, "null"]
+          format: date
+          description: Día local de salida o cierre (YYYY-MM-DD). Obligatorio en `STAY` (hotel) y opcional en `NIGHT`/`EVENT`.
         startTime:
-          type: string
+          type: [string, "null"]
           pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
-          description: Hora local de inicio (HH:mm).
+          description: Hora local de inicio (HH:mm). Obligatoria en `SHIFT`, `NIGHT` y `EVENT`; opcional en `STAY` (usa `15:00` por defecto).
           examples: ["20:00"]
         endTime:
-          type: string
+          type: [string, "null"]
           pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
-          description: Hora local de fin (HH:mm), posterior al inicio. Puede omitirse en restaurantes, donde se calculan 90 minutos desde la llegada.
+          description: Hora local de fin (HH:mm). Puede omitirse en restaurantes (90 minutos) y en `STAY` (usa `12:00` por defecto). En `NIGHT`/`EVENT`, si `endTime <= startTime` y no se envía `endDate`, termina al día siguiente.
           examples: ["22:00"]
+        partySize:
+          type: [integer, "null"]
+          minimum: 1
+          description: Tamaño opcional del grupo; si se indica, se valida contra la capacidad de los elementos solicitados.
         spaceElementIds:
           type: array
           minItems: 1
@@ -6213,6 +6244,7 @@ components:
         - establishmentId
         - spaceElementIds
         - date
+        - endDate
         - startTime
         - endTime
         - startsAt
@@ -6243,6 +6275,10 @@ components:
             format: uuid
           readOnly: true
         date:
+          type: string
+          format: date
+          readOnly: true
+        endDate:
           type: string
           format: date
           readOnly: true
@@ -6481,7 +6517,7 @@ components:
         partySize:
           type: integer
           minimum: 1
-          description: Si se indica, se valida capacidad, preparación y disponibilidad operativa para una sola mesa.
+          description: Si se indica, se valida capacidad, preparación y disponibilidad operativa para un elemento reservable de la vertical.
         spaceElementIds:
           type: array
           minItems: 1
