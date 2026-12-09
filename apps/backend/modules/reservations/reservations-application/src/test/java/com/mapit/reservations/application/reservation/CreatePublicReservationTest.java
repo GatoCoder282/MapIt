@@ -30,9 +30,14 @@ import com.mapit.reservations.domain.reservation.ReservationResource;
 import com.mapit.reservations.domain.reservation.ReservationResourceRepository;
 import com.mapit.reservations.domain.reservation.ReservationTimeRange;
 import com.mapit.shared.audit.AuditEventRecorder;
+import com.mapit.shared.flags.FeatureFlag;
+import com.mapit.shared.flags.FeatureFlagPort;
 import com.mapit.shared.security.ActorContext;
 import com.mapit.shared.tenant.TenantContext;
 import com.mapit.shared.tenant.TenantId;
+import com.mapit.shared.vertical.Vertical;
+import com.mapit.shared.vertical.VerticalDisabledException;
+import com.mapit.shared.vertical.VerticalGate;
 
 class CreatePublicReservationTest {
   private final java.util.List<UUID> notificationReservations = new java.util.ArrayList<>();
@@ -46,7 +51,9 @@ class CreatePublicReservationTest {
 
   private FakePublicEstablishments establishments;
   private FakePeople people;
+  private FakeResources resources;
   private FakeReservations reservations;
+  private Set<FeatureFlag> disabledFlags;
   private CreatePublicReservation useCase;
 
   @BeforeEach
@@ -55,10 +62,24 @@ class CreatePublicReservationTest {
         new FakePublicEstablishments(
             new PublicEstablishment(TENANT, ESTABLISHMENT, "America/La_Paz", "RESTAURANT"));
     people = new FakePeople();
-    FakeResources resources = new FakeResources();
+    resources = new FakeResources();
     FakeConcurrencyGuard guard = new FakeConcurrencyGuard();
     FakeAvailability availability = new FakeAvailability();
     reservations = new FakeReservations();
+    disabledFlags = new java.util.HashSet<>();
+    FeatureFlagPort flags =
+        new FeatureFlagPort() {
+          @Override
+          public boolean isEnabled(FeatureFlag flag) {
+            return !disabledFlags.contains(flag);
+          }
+
+          @Override
+          public boolean isEnabled(FeatureFlag flag, boolean valorPorDefecto) {
+            return isEnabled(flag);
+          }
+        };
+    VerticalGate gate = new VerticalGate(flags);
     Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     TenantContext tenantContext = () -> Optional.of(TENANT);
     ActorContext actorContext = () -> Optional.of(ACTOR);
@@ -74,12 +95,14 @@ class CreatePublicReservationTest {
             tenantContext,
             actorContext,
             CreateReservationTest.AUTHORIZED,
+            gate,
             clock, (eventId, tenant, type, at, establishment, reservation) -> notificationReservations.add(reservation));
     useCase =
         new CreatePublicReservation(
             establishments,
             people,
             createReservation,
+            gate,
             clock,
             new PublicReservationAccessService(
                 new ReservationAccessTestRepository(), establishments, guard, resources, clock));
@@ -170,8 +193,77 @@ class CreatePublicReservationTest {
     assertThat(people.created).isNull();
   }
 
+  @Test
+  void rechazaReservaPublicaCuandoLaVerticalEstaApagadaAntesDeCrearLaPersona() {
+    establishments.establishment =
+        new PublicEstablishment(TENANT, ESTABLISHMENT, "America/La_Paz", "HOTEL");
+    resources.vertical = Vertical.HOTEL;
+    disabledFlags.add(FeatureFlag.VERTICAL_HOTEL);
+
+    assertThatThrownBy(
+            () ->
+                useCase.execute(
+                    new CreatePublicReservation.Command(
+                        "demo",
+                        "hotel-sol",
+                        LocalDate.parse("2026-10-25"),
+                        LocalDate.parse("2026-10-27"),
+                        null,
+                        null,
+                        List.of(ELEMENT),
+                        new CreatePublicReservation.Customer("Ana Pérez", "ana@example.com", null),
+                        null)))
+        .isInstanceOf(VerticalDisabledException.class);
+    assertThat(people.created).isNull();
+    assertThat(reservations.saved).isNull();
+  }
+
+  @Test
+  void resuelveNocheDeDiscotecaYEstadiaDeHotelConEndDate() {
+    establishments.establishment =
+        new PublicEstablishment(TENANT, ESTABLISHMENT, "America/La_Paz", "NIGHTCLUB");
+    resources.vertical = Vertical.NIGHTCLUB;
+    var night =
+        useCase.execute(
+            new CreatePublicReservation.Command(
+                "demo",
+                "club",
+                LocalDate.parse("2026-10-25"),
+                null,
+                LocalTime.parse("23:00"),
+                LocalTime.parse("04:00"),
+                List.of(ELEMENT),
+                new CreatePublicReservation.Customer("Ana Pérez", "ana@example.com", null),
+                null));
+    assertThat(night.date()).isEqualTo(LocalDate.parse("2026-10-25"));
+    assertThat(night.endDate()).isEqualTo(LocalDate.parse("2026-10-26"));
+    assertThat(night.startTime()).isEqualTo(LocalTime.parse("23:00"));
+    assertThat(night.endTime()).isEqualTo(LocalTime.parse("04:00"));
+
+    establishments.establishment =
+        new PublicEstablishment(TENANT, ESTABLISHMENT, "America/La_Paz", "HOTEL");
+    resources.vertical = Vertical.HOTEL;
+    resources.kind = ReservationResource.Kind.ROOM;
+    var stay =
+        useCase.execute(
+            new CreatePublicReservation.Command(
+                "demo",
+                "hotel",
+                LocalDate.parse("2026-10-25"),
+                LocalDate.parse("2026-10-27"),
+                null,
+                null,
+                List.of(ELEMENT),
+                new CreatePublicReservation.Customer("Ana Pérez", "ana@example.com", null),
+                null));
+    assertThat(stay.date()).isEqualTo(LocalDate.parse("2026-10-25"));
+    assertThat(stay.endDate()).isEqualTo(LocalDate.parse("2026-10-27"));
+    assertThat(stay.startTime()).isEqualTo(LocalTime.parse("15:00"));
+    assertThat(stay.endTime()).isEqualTo(LocalTime.parse("12:00"));
+  }
+
   private static final class FakePublicEstablishments implements PublicReservationRepository {
-    private final PublicEstablishment establishment;
+    private PublicEstablishment establishment;
     private boolean found = true;
 
     private FakePublicEstablishments(PublicEstablishment establishment) {
@@ -218,9 +310,13 @@ class CreatePublicReservationTest {
   }
 
   private static final class FakeResources implements ReservationResourceRepository {
+    private Vertical vertical = Vertical.RESTAURANT;
+    private ReservationResource.Kind kind = ReservationResource.Kind.TABLE;
+
     @Override
-    public boolean establishmentExists(TenantId tenantId, UUID establishmentId) {
-      return true;
+    public Optional<ReservationEstablishment> findEstablishment(
+        TenantId tenantId, UUID establishmentId) {
+      return Optional.of(new ReservationEstablishment(establishmentId, vertical, "America/La_Paz"));
     }
 
     @Override
@@ -230,8 +326,11 @@ class CreatePublicReservationTest {
           new ReservationResource(
               ELEMENT,
               ESTABLISHMENT,
-              ReservationResource.Kind.TABLE,
-              ReservationResource.OperationalState.AVAILABLE));
+              kind,
+              ReservationResource.OperationalState.AVAILABLE,
+              null,
+              vertical,
+              "America/La_Paz"));
     }
   }
 

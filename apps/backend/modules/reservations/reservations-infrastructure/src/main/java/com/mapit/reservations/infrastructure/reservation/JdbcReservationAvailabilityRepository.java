@@ -54,9 +54,9 @@ public class JdbcReservationAvailabilityRepository
                   and rse.space_element_id in (%s)
                   and r.status in ('CREATED', 'CONFIRMED', 'ACTIVE')
                   and r.starts_at < ?::timestamptz + make_interval(mins =>
-                    greatest(?, case when r.party_size is null then 0 else ? end))
+                    greatest(?, case when r.created_by is not null and r.party_size is not null then ? else 0 end))
                   and ?::timestamptz - make_interval(mins =>
-                    greatest(?, case when r.party_size is null then 0 else ? end)) < r.ends_at
+                    greatest(?, case when r.created_by is not null and r.party_size is not null then ? else 0 end)) < r.ends_at
                 """
                 .formatted(placeholders);
         List<Object> arguments = new ArrayList<>();

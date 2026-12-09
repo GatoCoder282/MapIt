@@ -281,7 +281,13 @@ class ReservationCreationIntegrationTest {
     jdbc.update("update space_element set capacity = 4 where tenant_id = ? and id = ?",
         TENANT_A, ELEMENT_A);
     String admin = token(ADMIN_A, TENANT_A, UserRole.ADMIN);
-    Instant start = Instant.now().plusSeconds(3600);
+    Instant start =
+        java.time.ZonedDateTime.now(java.time.ZoneId.of("America/La_Paz"))
+            .plusDays(1)
+            .withHour(14)
+            .withMinute(0)
+            .truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
+            .toInstant();
     Instant end = start.plusSeconds(5400);
 
     http().post()
@@ -865,7 +871,7 @@ class ReservationCreationIntegrationTest {
       return new FeatureFlagPort() {
         @Override
         public boolean isEnabled(FeatureFlag flag) {
-          return false;
+          return flag.valorPorDefecto();
         }
 
         @Override

@@ -122,7 +122,7 @@ class PublicAvailabilityIntegrationTest {
     element(FREE, "TABLE", "AVAILABLE", false);
     element(OVERLAPS_DAY_START, "TABLE", "AVAILABLE", false);
     element(ENDS_AT_DAY_START, "BAR", "AVAILABLE", false);
-    element(STARTS_AT_NEXT_DAY, "SEAT", "AVAILABLE", false);
+    element(STARTS_AT_NEXT_DAY, "SECTOR_ZONE", "AVAILABLE", false);
     element(OCCUPIED, "TABLE", "OCCUPIED", false);
     element(DECOR, "DECOR", "AVAILABLE", false);
     element(DELETED, "TABLE", "AVAILABLE", true);
@@ -174,7 +174,7 @@ class PublicAvailabilityIntegrationTest {
         .containsExactlyInAnyOrder(FREE, ENDS_AT_DAY_START, STARTS_AT_NEXT_DAY);
     assertThat(result.elements())
         .extracting(PublicElementResponse::type)
-        .contains("TABLE", "BAR", "SEAT");
+        .contains("TABLE", "BAR", "SECTOR_ZONE");
   }
 
   @Test void mapa_intervalo_frontera_allowlist_y_estado_operativo_prevalente() {
@@ -365,7 +365,7 @@ class PublicAvailabilityIntegrationTest {
       return new FeatureFlagPort() {
         @Override
         public boolean isEnabled(FeatureFlag flag) {
-          return false;
+          return flag.valorPorDefecto();
         }
 
         @Override
