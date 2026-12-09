@@ -67,9 +67,14 @@ export async function fixture(request: APIRequestContext) {
     staffAuth = await login(staff + '@map286.test'),
     otherAuth = await login(other + '@map286.test');
   const headers = { Authorization: 'Bearer ' + auth.accessToken };
+  const baseDay = new Date(Date.now() + 2 * 24 * 3600000).toISOString().slice(0, 10);
+  const baseStart = Date.parse(`${baseDay}T08:00:00Z`);
   let index = 0;
   async function reserve() {
-    const start = new Date(Date.now() + 48 * 3600000 + index++ * 7200000),
+    const slot = index++;
+    const start = new Date(
+        baseStart + Math.floor(slot / 6) * 24 * 3600000 + (slot % 6) * 2 * 3600000,
+      ),
       end = new Date(start.getTime() + 3600000);
     const r = await request.post(api + '/establishments/' + venue + '/reservations', {
       headers,
