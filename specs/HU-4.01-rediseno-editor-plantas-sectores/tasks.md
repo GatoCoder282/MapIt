@@ -52,6 +52,14 @@
       C-1 corregida en `specs/CU-06-editor-visual-elementos/spec.md`; nota de progreso en
       ADR-0006; ~~`map-editor.floor` con fecha de retiro~~ retirada pre-merge (D-6).
 
+## MAP-325 — Continuidad de la prueba de usabilidad
+
+- [x] Verificar selección y cambios de posición, tamaño y rotación en un sector con backend real.
+- [x] Verificar los valores guardados por API y tras recargar el editor.
+- [x] Verificar conservación del borrador tras un error de guardado, recuperación y navegación entre plantas y sectores.
+- [x] Registrar evidencia y distinguir las verificaciones por campos de propiedades de la manipulación directa del lienzo.
+- [ ] Confirmar los checks del PR cuando exista y adjuntar la captura según `ticket-delivery`.
+
 ## Notas de ejecución
 
 > Decisiones tomadas sobre la marcha (registradas también en el ledger
@@ -88,3 +96,33 @@
 ### Editor y monitoreo de la Console
 
 La vista de sector edita borradores de geometría con deshacer/rehacer y guarda en una transacción versionada mediante el endpoint de layout existente. La cámara transforma drops y arrastres entre coordenadas del viewport y del modelo. Los campos de nombre y aforo conservan su endpoint separado.
+
+### MAP-325 — Pruebas reales del editor
+
+[MAP-325](https://matiasmv2005.atlassian.net/browse/MAP-325) continúa la prueba de
+usabilidad de [MAP-201](https://matiasmv2005.atlassian.net/browse/MAP-201).
+Base de la prueba: `d33bbf0`. Console, backend, PostgreSQL 17 aislado, Unleash y
+Mailpit locales. Las respuestas del backend son reales salvo la inyección
+del error de guardado `500` en la prueba.
+
+| Flujo                 | Pasos y resultado observado                                                                                                                                                                                                                                                            | Evidencia local                                   |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| Selección y geometría | Seleccionar Mesa Ventana, cambiar X a 115, ancho a 130, alto a 120 y rotación a 15°. Guardar. La API devuelve los cuatro valores y el editor conserva dimensiones y rotación al recargar.                                                                                              | `editor-geometria-recargada.png`                  |
+| Gestos del lienzo     | Con la mesa seleccionada a 1672 × 941, arrastrar su centro, deshacer, arrastrar el tirador inferior derecho, deshacer y mover el tirador de rotación. El panel cambia X, ancho y ángulo respectivamente. El giro se guarda y queda confirmado por API. Prueba local con puntero (1/1). | `editor-rotacion-con-tirador.png`                 |
+| Error recuperable     | Provocar un `500` en el PUT del plano al salir con cambios. El editor conserva el borrador y muestra el error, la API conserva X=120. Reintentar y comprobar X=160 y vuelta al monitoreo.                                                                                              | `editor-confirmacion.png`, `editor-monitoreo.png` |
+| Plantas y sectores    | Abrir la planta B desde su ruta, copiar el sector A, pasar por el monitoreo y abrir el sector original. Volver a la planta B y recargar. El plano sigue mostrando el sector copiado y la API confirma su ubicación.                                                                    | `editor-planta-recargada.png`                     |
+| Escritura concurrente | Modificar la mesa desde otra petición a la API antes de guardar el editor. Devuelve `409`, conserva el borrador X=180 y el servidor conserva X=170. Recargar sector para ver X=170.                                                                                                    | Reporte local de `distribution-editor.spec.ts`    |
+
+- Hallazgo reproducido en datos de prueba: una reserva creada con «hora actual + 24 h» cerca
+  de medianoche cruzaba el día local de restaurante y devolvía `400`, antes de abrir el editor.
+  Corregido en este MAP al usar una hora diurna fija del día siguiente.
+- El entorno local tenía flags de editor y monitoreo sin sembrar. `pnpm db:seed:flags` creó
+  las faltantes y preservó las existentes.
+- En la sede sin sectores, la prueba usaba dos scripts de inicialización que escribían la misma
+  preferencia de sede. Se deja una sola inicialización y se escribe la nueva preferencia
+  desde la página antes de navegar. La carga en frío tiene un plazo explícito.
+- Repetir las verificaciones con `pnpm --filter @mapit/e2e exec playwright test --project=console tests/console/distribution-editor.spec.ts tests/console/floor-editor.spec.ts --workers=1`.
+  Para guardar capturas fuera del repositorio, definir `MAPIT_EDITOR_QA_SCREENSHOTS`.
+- Resultado local en Chromium: `distribution-editor.spec.ts` 1/1, `floor-editor.spec.ts` 1/1 y pasada de puntero 1/1, ejecutadas contra el stack real.
+- La pasada de puntero comprueba cambios de geometría. No mide tiempo por fotograma,
+  límites del sector ni manejo con teclado de los tiradores.
