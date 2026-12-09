@@ -119,3 +119,13 @@ Comando: node tools/scripts/gradle.mjs :bootstrap:integrationTest --tests "com.m
 - Verificación: `pnpm be:test` verde; `VerticalProfileIntegrationTest` (6 casos) verde con
   Testcontainers; `ng test libs` de flags (7) verde; `pnpm fe:typecheck` y ESLint de los
   archivos tocados sin avisos.
+
+## MAP-327 — Corrección focalizada del CI de PR #96 (9/12/2026)
+
+- [x] Revisar el fallo remoto de `ReservationCreationIntegrationTest.quickReservationProtectsPreparationTimeFromOrdinaryReservations`: 201 esperado, 400 obtenido en [job de integración bootstrap](https://github.com/GatoCoder282/MapIt/actions/runs/48207463557/job/147975885995), base `66e0b2f14d39de3b9f6c7c58fd862885d64427e1`.
+- [x] Confirmar la dependencia temporal: restaurante con zona predeterminada `America/La_Paz`, reserva de 90 minutos y prohibición de cruce de fecha local; el horario aproximado del CI produce 23:04–00:34. El cuerpo HTTP remoto no está disponible, por lo que la causa exacta de ese 400 sigue inferida.
+- [x] Fijar únicamente el inicio del método a mañana a las 12:00 locales, sin cambiar duración, 201/409, `partySize` ni evento persistido.
+- [x] Ejecutar solo el método afectado: primer intento detenido por Docker no iniciado (`initializationError`); segundo intento, con Docker 29.7.2, `BUILD SUCCESSFUL` y XML 1/1, 0 fallos, 0 errores, 0 omitidas.
+- [x] Verificar formato Java con `:bootstrap:spotlessJavaCheck`.
+- [x] Verificar formato Markdown y `git diff --check`: ambos aprobados.
+- [ ] Antes del commit y push posteriores, ejecutar `pnpm check`; esperar confirmación de GitHub Actions. Mantener el PR #96 en borrador.
