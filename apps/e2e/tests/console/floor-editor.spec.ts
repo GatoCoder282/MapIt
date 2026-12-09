@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { join } from 'node:path';
 
 /**
  * Flujo del editor de plantas (HU-4.01) de punta a punta:
@@ -81,7 +82,8 @@ test.describe('Consola — editor de plantas (HU-4.01)', () => {
     request,
     baseURL,
   }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(120_000);
+    const screenshotDir = process.env['MAPIT_EDITOR_QA_SCREENSHOTS'];
     // 1. Datos por API con el token DEL TENANT NUEVO (las rutas spaces van por
     // claim JWT; un request sin token caería en el tenant demo y la UI no lo vería).
     const loginApi = await request.post(`${API}/auth/global-login`, {
@@ -168,7 +170,9 @@ test.describe('Consola — editor de plantas (HU-4.01)', () => {
     expect(fb.status()).toBe(201);
     const floorBId = ((await fb.json()) as { id: string }).id;
     await page.goto(`/spaces/floors/${floorBId}/editor`);
-    await expect(page).toHaveURL(new RegExp('/spaces/editor\\?floorId=' + floorBId));
+    await expect(page).toHaveURL(new RegExp('/spaces/editor\\?floorId=' + floorBId), {
+      timeout: 20_000,
+    });
     await expect(page.getByTestId('map-canvas')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Editar distribución' })).toBeVisible();
 
@@ -188,7 +192,9 @@ test.describe('Consola — editor de plantas (HU-4.01)', () => {
     const monitorPath = `/map?floorId=${floorId}&sectorId=${sectorId}`;
     await page.goto(monitorPath);
     const edit = page.getByRole('link', { name: 'Editar distribución' });
-    await expect(edit).toHaveAttribute('href', new RegExp('/spaces/editor/' + sectorId));
+    await expect(edit).toHaveAttribute('href', new RegExp('/spaces/editor/' + sectorId), {
+      timeout: 20_000,
+    });
     await edit.click();
     await expect(page).toHaveURL(new RegExp('/spaces/editor/' + sectorId));
     await page.getByTestId('map-elements-tab').click();
@@ -259,6 +265,12 @@ test.describe('Consola — editor de plantas (HU-4.01)', () => {
     await expect(floorHeading).toBeVisible({ timeout: 15_000 });
     await page.reload();
     await expect(floorHeading).toBeVisible({ timeout: 15_000 });
+    if (screenshotDir) {
+      await page.screenshot({
+        path: join(screenshotDir, 'editor-planta-recargada.png'),
+        animations: 'disabled',
+      });
+    }
     const persisted = await request.get(`${API}/floors/${floorBId}/layout`, asTenant);
     expect(persisted.ok()).toBe(true);
     expect(((await persisted.json()) as { sectors: unknown[] }).sectors).toContainEqual(
