@@ -34,6 +34,9 @@
 - Solo dos parámetros son editables porque son los únicos que rigen sin reiniciar y sin tocar
   política de seguridad. Añadir otro exige entrada en `PlatformSetting`, CHECK nuevo y textos.
 - El filtro JWT exige que el usuario exista: los IT dan de alta un usuario por rol.
+- **Colisión de migraciones (26/11/2026):** el #75 entró antes con V43 a V45 y este trabajo llegó a
+  `main` también como V43: Flyway no arrancaba. Se renombró a **V46**. No se había aplicado en ningún
+  entorno desde `main`, porque la validación falla antes de migrar.
 - Integración de main en HU-2.04 (26/11/2026): HU-7.06 ocupa V43 a V45; la migración de
   plataforma pasa a V46 conservando exactamente su SQL. Las migraciones de HU-2.04 pasan
   de V40-V43 a V47-V50. No se modifica el historial de la base local existente; la verificación

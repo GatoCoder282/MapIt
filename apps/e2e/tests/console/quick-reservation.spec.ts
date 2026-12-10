@@ -165,6 +165,13 @@ test('crea una reserva rápida real, conserva el estado físico y bloquea el sol
   });
   await page.setViewportSize({ width: 1672, height: 1050 });
   const reservationPath = `/establishments/${company.venueId}/reservations`;
+  let responseBody = '';
+  await page.route(`**${reservationPath}`, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const response = await route.fetch();
+    responseBody = await response.text();
+    await route.fulfill({ response });
+  });
   const createdResponse = page.waitForResponse(
     (response) =>
       response.request().method() === 'POST' &&
@@ -172,7 +179,7 @@ test('crea una reserva rápida real, conserva el estado físico y bloquea el sol
   );
   await submit.click();
   const created = await createdResponse;
-  const body = await created.text();
+  const body = responseBody;
   await testInfo.attach('quick-reservation-response.json', {
     body: JSON.stringify(
       { status: created.status(), requestId: created.headers()['x-request-id'], body },
