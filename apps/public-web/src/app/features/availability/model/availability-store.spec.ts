@@ -3,11 +3,14 @@ import { Subject, of, throwError } from 'rxjs';
 import type { PublicAvailabilityMap } from '@mapit/api-client';
 import { publicMapFixture } from '../../../core/public-map.fixture';
 import { AvailabilityApi } from '../data/availability-api';
+import { PublicAvailabilityRealtime } from '../data/public-availability-realtime';
 import { AvailabilityStore } from './availability-store';
 
 describe('AvailabilityStore — public interval selection', () => {
   let store: AvailabilityStore;
   let api: { map: ReturnType<typeof vi.fn>; establishment: ReturnType<typeof vi.fn> };
+  let watch: ReturnType<typeof vi.fn>;
+  let stopRealtime: ReturnType<typeof vi.fn>;
   beforeEach(async () => {
     api = {
       map: vi.fn(() => of(publicMapFixture())),
@@ -15,8 +18,14 @@ describe('AvailabilityStore — public interval selection', () => {
         of({ tenantSlug, establishmentSlug, type: 'HOTEL' }),
       ),
     };
+    stopRealtime = vi.fn();
+    watch = vi.fn(() => stopRealtime);
     TestBed.configureTestingModule({
-      providers: [AvailabilityStore, { provide: AvailabilityApi, useValue: api }],
+      providers: [
+        AvailabilityStore,
+        { provide: AvailabilityApi, useValue: api },
+        { provide: PublicAvailabilityRealtime, useValue: { watch } },
+      ],
     });
     store = TestBed.inject(AvailabilityStore);
     store.configure('tenant-a', 'venue-a', '2030-12-24', '19:00', '21:00');
@@ -82,6 +91,59 @@ describe('AvailabilityStore — public interval selection', () => {
     expect(store.selectedElementId()).toBe('space-c');
     expect(store.canConfirm()).toBe(true);
   });
+
+  it('reconsulta el intervalo vigente y conserva una selección todavía elegible', async () => {
+    await store.search();
+    store.select('space-a');
+    const refreshed = publicMapFixture();
+    api.map.mockReturnValue(of(refreshed));
+
+    await store.refreshAvailability();
+
+    expect(api.map).toHaveBeenLastCalledWith('tenant-a', 'venue-a', '2030-12-24', '19:00', '21:00');
+    expect(store.response()).toBe(refreshed);
+    expect(store.selectedElementId()).toBe('space-a');
+    expect(store.canConfirm()).toBe(true);
+  });
+
+  it('limpia la selección cuando el espacio pasa a estar reservado', async () => {
+    await store.search();
+    store.select('space-a');
+    const refreshed = publicMapFixture();
+    refreshed.floors[0]!.sectors[0]!.elements[0]!.availability = 'RESERVED';
+    refreshed.floors[0]!.sectors[0]!.elements[0]!.selectable = false;
+    api.map.mockReturnValue(of(refreshed));
+
+    await store.refreshAvailability();
+
+    expect(store.selectedElementId()).toBeNull();
+    expect(store.canConfirm()).toBe(false);
+  });
+
+  it('reconsulta la disponibilidad cuando el canal público invalida el mapa', async () => {
+    await store.search();
+    const invalidate = watch.mock.calls[0]![1] as () => void;
+
+    invalidate();
+
+    expect(api.map).toHaveBeenCalledTimes(2);
+  });
+
+  it('conecta el canal público al establecimiento y lo libera al cambiar de ámbito', async () => {
+    await store.search();
+    expect(watch).toHaveBeenCalledWith(
+      {
+        tenantSlug: 'tenant-a',
+        establishmentSlug: 'venue-a',
+        establishmentId: 'venue-id',
+      },
+      expect.any(Function),
+    );
+
+    store.configure('tenant-a', 'venue-b', '2030-12-24', '19:00', '21:00');
+    expect(stopRealtime).toHaveBeenCalled();
+  });
+
   it.each(['reserved', 'unavailable', 'unknown'])(
     'does not restore an ineligible URL space: %s',
     async (id) => {

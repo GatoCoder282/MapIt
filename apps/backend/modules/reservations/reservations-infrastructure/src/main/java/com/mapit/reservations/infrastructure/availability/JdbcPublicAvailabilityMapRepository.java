@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -15,14 +16,23 @@ import org.springframework.stereotype.Repository;
 import com.mapit.reservations.domain.availability.PublicAvailabilityMap;
 import com.mapit.reservations.domain.availability.PublicAvailabilityMapRepository;
 import com.mapit.reservations.domain.reservation.PublicReservationTimeRange;
+import com.mapit.shared.spaces.SectorAppearance;
 import com.mapit.shared.spaces.SpaceDisplayName;
 import com.mapit.shared.tenant.TenantScope;
 
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+
 @Repository
 public class JdbcPublicAvailabilityMapRepository implements PublicAvailabilityMapRepository {
+  private static final TypeReference<Map<String, Object>> APPEARANCE_TYPE = new TypeReference<>() {};
+
   private final JdbcTemplate jdbc;
   private final Clock clock;
-  public JdbcPublicAvailabilityMapRepository(JdbcTemplate jdbc, Clock clock) { this.jdbc = jdbc; this.clock = clock; }
+  private final ObjectMapper objectMapper;
+  public JdbcPublicAvailabilityMapRepository(JdbcTemplate jdbc, Clock clock, ObjectMapper objectMapper) {
+    this.jdbc = jdbc; this.clock = clock; this.objectMapper = objectMapper;
+  }
 
   @Override
   public Optional<PublicAvailabilityMap> find(String tenantSlug, String establishmentSlug, LocalDate date,
@@ -47,7 +57,7 @@ public class JdbcPublicAvailabilityMapRepository implements PublicAvailabilityMa
     var floors = jdbc.query("select id,name,level,canvas_width,canvas_height from floor where tenant_id=? and establishment_id=? and deleted_at is null order by level,id",
         (f,n) -> {
           UUID floor = f.getObject("id", UUID.class);
-          var sectors = jdbc.query("select id,name,width,height,x,y,rotation from sector where tenant_id=? and floor_id=? and deleted_at is null order by name,id",
+          var sectors = jdbc.query("select id,name,width,height,x,y,rotation,appearance::text as appearance from sector where tenant_id=? and floor_id=? and deleted_at is null order by name,id",
               (s,m) -> {
                 UUID sector = s.getObject("id", UUID.class);
                 var elements = jdbc.query("""
@@ -67,7 +77,7 @@ public class JdbcPublicAvailabilityMapRepository implements PublicAvailabilityMa
                           e.getDouble("height"), e.getDouble("rotation"), availability.equals("AVAILABLE"), availability);
                     }, venue.id(), Timestamp.from(endsAt), Timestamp.from(startsAt), tenant, sector);
                 return new PublicAvailabilityMap.Sector(sector,s.getString("name"),s.getDouble("width"),s.getDouble("height"),
-                    s.getDouble("x"),s.getDouble("y"),s.getDouble("rotation"),elements);
+                    s.getDouble("x"),s.getDouble("y"),s.getDouble("rotation"),appearance(s.getString("appearance")),elements);
               }, tenant, floor);
           return new PublicAvailabilityMap.Floor(floor,f.getString("name"),f.getInt("level"),f.getDouble("canvas_width"),f.getDouble("canvas_height"),sectors);
         }, tenant, venue.id());
@@ -76,5 +86,18 @@ public class JdbcPublicAvailabilityMapRepository implements PublicAvailabilityMa
         start == null ? null : start.toString(),start == null ? null : LocalTime.ofInstant(endsAt, zone).toString(),
         startsAt,endsAt,start == null ? "DAY" : "INTERVAL",floors));
   }
+  /**
+   * Relee la apariencia guardada y la revalida: el jsonb es de libre escritura en la BD y el
+   * endpoint es anónimo, así que solo se expone lo que {@link SectorAppearance} admite.
+   */
+  private @Nullable Map<String, Object> appearance(String raw) {
+    if (raw == null || raw.isBlank()) return null;
+    try {
+      return SectorAppearance.normalize(objectMapper.readValue(raw, APPEARANCE_TYPE));
+    } catch (RuntimeException exception) {
+      throw new IllegalStateException("No se pudo leer la apariencia del sector", exception);
+    }
+  }
+
   private record Venue(UUID id, String name, String timezone, String type) {}
 }

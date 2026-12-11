@@ -1,0 +1,206 @@
+<div class="heading">
+  <div class="heading-copy">
+    <span class="icon-tile"><svg lucideCalendarCheck aria-hidden="true"></svg></span>
+    <h3>{{ strings.title }}</h3>
+  </div>
+  <button
+    class="back-button"
+    type="button"
+    [attr.aria-label]="strings.back"
+    [attr.title]="strings.back"
+    [disabled]="store.busy() || store.editing()"
+    (click)="closed.emit()"
+  >
+    <svg lucideArrowLeft aria-hidden="true"></svg>
+  </button>
+</div>
+@if (store.loading()) {
+  <p class="feedback" role="status"><svg lucideLoaderCircle aria-hidden="true"></svg>{{ strings.loading }}</p>
+}
+@if (store.busy()) {
+  <p class="feedback" role="status"><svg lucideLoaderCircle aria-hidden="true"></svg>{{ strings.working }}</p>
+}
+@if (store.message(); as message) {
+  <p
+    class="feedback"
+    [attr.role]="store.failed() ? 'alert' : 'status'"
+    [class.error]="store.failed()"
+    [class.success]="!store.failed()"
+  >
+    @if (store.failed()) {
+      <svg lucideX aria-hidden="true"></svg>
+    } @else {
+      <svg lucideCheck aria-hidden="true"></svg>
+    }
+    {{ message }}
+  </p>
+}
+@if (store.failed() && !store.editing()) {
+  <button type="button" [disabled]="store.busy()" (click)="store.retry()">{{ strings.reload }}</button>
+}
+@if (store.detail(); as detail) {
+  @let reservation = detail.reservation;
+  @let zone = store.timezone();
+  <p class="status" [attr.data-status]="reservation.status">
+    <span aria-hidden="true"></span
+    >{{ detail.internal && reservation.status === 'CREATED' ? strings.pending : states[reservation.status] }}
+  </p>
+  @if (store.upcoming() && reservation.status !== 'CANCELLED') {
+    <p class="upcoming"><svg lucideCalendarCheck aria-hidden="true"></svg>{{ strings.upcoming }}</p>
+  }
+  <ng-template #facts>
+    <dl class="facts">
+      <div>
+        <dt><svg lucideUserRound aria-hidden="true"></svg>{{ monitor.reservedBy }}</dt>
+        <dd>{{ reservation.customerName }}</dd>
+      </div>
+      <div>
+        <dt><svg lucideCalendarCheck aria-hidden="true"></svg>{{ form.startsAtLabel }}</dt>
+        <dd>
+          <time [attr.datetime]="reservation.startsAt">{{
+            reservation.startsAt | localDate: locale() : 'short' : zone
+          }}</time>
+        </dd>
+      </div>
+      <div>
+        <dt><svg lucideClock3 aria-hidden="true"></svg>{{ form.endsAtLabel }}</dt>
+        <dd>
+          <time [attr.datetime]="reservation.endsAt">{{
+            reservation.endsAt | localDate: locale() : 'short' : zone
+          }}</time>
+        </dd>
+      </div>
+      @if (reservation.partySize !== null && reservation.partySize !== undefined) {
+        <div>
+          <dt><svg lucideUsers aria-hidden="true"></svg>{{ monitor.partySize }}</dt>
+          <dd>{{ reservation.partySize | localNumber: locale() }}</dd>
+        </div>
+      }
+      @if (reservation.notes) {
+        <div>
+          <dt><svg lucidePencil aria-hidden="true"></svg>{{ fields.notes }}</dt>
+          <dd>{{ reservation.notes }}</dd>
+        </div>
+      }
+      <div class="reference">
+        <dt>{{ form.reservationCode }}</dt>
+        <dd>{{ reservation.id }}</dd>
+      </div>
+    </dl>
+  </ng-template>
+  @if (store.editing()) {
+    <form (submit)="$event.preventDefault(); store.save()">
+      <fieldset [disabled]="store.busy()">
+        <legend><svg lucidePencil aria-hidden="true"></svg>{{ strings.edit }}</legend>
+        <div class="booking-grid">
+          <div class="field">
+            <label for="reservation-edit-date">{{ fields.date }}</label>
+            <input
+              #date
+              id="reservation-edit-date"
+              type="date"
+              required
+              [value]="store.draft().date"
+              (input)="store.update('date', date.value)"
+            />
+          </div>
+          <div class="field">
+            <label for="reservation-edit-time">{{ fields.time }}</label>
+            <input
+              #time
+              id="reservation-edit-time"
+              type="time"
+              required
+              [value]="store.draft().time"
+              (input)="store.update('time', time.value)"
+            />
+          </div>
+          <div class="field">
+            <label for="reservation-edit-people">{{ fields.people }}</label>
+            <input
+              #people
+              id="reservation-edit-people"
+              type="number"
+              min="1"
+              step="1"
+              [max]="store.capacity()"
+              required
+              [value]="store.draft().people"
+              (input)="store.update('people', people.valueAsNumber)"
+            />
+            <small>{{ capacityLabel }}: {{ store.capacity() | localNumber: locale() }}</small>
+          </div>
+        </div>
+        <label for="reservation-edit-notes">{{ fields.notes }}</label>
+        <textarea
+          #notes
+          id="reservation-edit-notes"
+          rows="3"
+          maxlength="1000"
+          [value]="store.draft().notes"
+          (input)="store.update('notes', notes.value)"
+        ></textarea>
+      </fieldset>
+      <p class="hint"><svg lucideClock3 aria-hidden="true"></svg>{{ strings.duration }}</p>
+      <div class="actions form-actions">
+        <button type="submit" class="primary" [disabled]="!store.canSave()">
+          <svg lucideCheck aria-hidden="true"></svg>{{ strings.save }}
+        </button>
+        <button type="button" [disabled]="store.busy()" (click)="store.discard()">
+          <svg lucideX aria-hidden="true"></svg>{{ strings.discard }}
+        </button>
+      </div>
+    </form>
+  } @else {
+    @if (store.manageable()) {
+      <div class="actions" [class.awaiting]="reservation.status === 'CREATED'">
+        @if (reservation.status === 'CREATED') {
+          <button type="button" class="primary accept" [disabled]="store.busy()" (click)="store.act('CONFIRM')">
+            <svg lucideCheck aria-hidden="true"></svg>{{ strings.accept }}
+          </button>
+        }
+        @if (detail.canCheckIn) {
+          <button
+            type="button"
+            class="primary arrival"
+            [disabled]="store.busy() || !store.canArrive()"
+            (click)="store.act('CHECK_IN')"
+          >
+            <svg lucideUserRound aria-hidden="true"></svg>{{ monitor.registerArrival }}
+          </button>
+        }
+        @if (store.canEdit()) {
+          <button type="button" [disabled]="store.busy()" (click)="edit()">
+            <svg lucidePencil aria-hidden="true"></svg>{{ strings.edit }}
+          </button>
+        }
+        <button type="button" class="danger" [disabled]="store.busy()" (click)="cancel()">
+          <svg lucideX aria-hidden="true"></svg>{{ strings.cancel }}
+        </button>
+      </div>
+      @if (!store.canArrive()) {
+        <p class="hint"><svg lucideClock3 aria-hidden="true"></svg>{{ strings.arrivalWindow }}</p>
+      }
+    } @else if (!detail.internal) {
+      <p>{{ strings.external }}</p>
+      @if (detail.canCheckIn && reservation.status === 'CONFIRMED') {
+        <a routerLink="/check-in">{{ monitor.registerArrival }}</a>
+      }
+    }
+    <ng-container [ngTemplateOutlet]="facts" />
+  }
+}
+<dialog
+  #confirmation
+  class="confirmation"
+  aria-labelledby="reservation-cancel-title"
+  aria-describedby="reservation-cancel-description"
+>
+  <span class="icon-tile danger-tile"><svg lucideCalendarCheck aria-hidden="true"></svg></span>
+  <h3 id="reservation-cancel-title">{{ strings.cancel }}</h3>
+  <p id="reservation-cancel-description">{{ strings.confirmCancel }}</p>
+  <div class="actions dialog-actions">
+    <button type="button" (click)="confirmation.close()">{{ strings.keep }}</button>
+    <button class="destructive" type="button" (click)="confirmCancellation()">{{ strings.cancel }}</button>
+  </div>
+</dialog>

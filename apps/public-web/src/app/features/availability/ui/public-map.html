@@ -1,0 +1,31 @@
+<div
+  #scroll
+  class="map-scroll"
+  tabindex="0"
+  role="region"
+  [attr.aria-label]="strings.mapTitle"
+  [attr.aria-describedby]="helpId"
+>
+  <div #host class="map-host" role="img" [attr.aria-label]="strings.mapTitle + ': ' + layout().name"></div>
+  <div class="map-tools" role="group" [attr.aria-label]="strings.mapTools">
+    <button type="button" [attr.title]="strings.zoomIn" [attr.aria-label]="strings.zoomIn" (click)="zoom(1.2)">
+      <svg lucidePlus aria-hidden="true"></svg>
+    </button>
+    <button type="button" [attr.title]="strings.zoomOut" [attr.aria-label]="strings.zoomOut" (click)="zoom(1 / 1.2)">
+      <svg lucideMinus aria-hidden="true"></svg>
+    </button>
+    <button type="button" [attr.title]="strings.fitMap" [attr.aria-label]="strings.fitMap" (click)="fit()">
+      <svg lucideMaximize aria-hidden="true"></svg>
+    </button>
+    <button
+      type="button"
+      [attr.title]="strings.panMap"
+      [attr.aria-label]="strings.panMap"
+      [attr.aria-pressed]="panning()"
+      (click)="togglePan()"
+    >
+      <svg lucideHand aria-hidden="true"></svg>
+    </button>
+  </div>
+</div>
+<p [id]="helpId">{{ strings.mapHelp }}</p>

@@ -3,11 +3,12 @@ import { defineConfig, devices } from '@playwright/test';
 /**
  * Configuración de los tests E2E de MapIt.
  *
- * Dos proyectos, uno por aplicación, porque son superficies distintas con
- * autenticación distinta: `console` requiere JWT de staff y `public-web` es anónima.
+ * Staff en escritorio/tablet y público anónimo en escritorio/móvil.
+ * Incorporación de empresas corre después de las cuatro superficies.
  */
 const CONSOLE_URL = process.env['CONSOLE_URL'] ?? 'http://localhost:4200';
 const PUBLIC_URL = process.env['PUBLIC_WEB_URL'] ?? 'http://localhost:4300';
+const isolatedConsoleTests = /console\/(my-account|notification-center-live)\.spec\.ts/;
 
 export default defineConfig({
   testDir: './tests',
@@ -16,7 +17,9 @@ export default defineConfig({
   // En CI, un `test.only` olvidado haría pasar el pipeline sin correr el resto.
   forbidOnly: !!process.env['CI'],
   retries: process.env['CI'] ? 2 : 0,
-  ...(process.env['CI'] ? { workers: 1 } : {}),
+  workers: process.env['CI'] ? 1 : 2,
+  // El stack externo puede tardar más de 5 s en montar Angular tras una recarga.
+  expect: { timeout: 15_000 },
 
   reporter: process.env['CI']
     ? [['html', { open: 'never' }], ['github']]
@@ -39,11 +42,14 @@ export default defineConfig({
     {
       name: 'console',
       testMatch: /console\/.*\.spec\.ts/,
+      testIgnore: isolatedConsoleTests,
       use: { ...devices['Desktop Chrome'], baseURL: CONSOLE_URL },
     },
     {
       name: 'console-tablet',
       testMatch: /console\/.*\.spec\.ts/,
+      // Las flags compartidas se ensayan una sola vez o en sus configuraciones seriales.
+      testIgnore: [isolatedConsoleTests, /console\/platform-settings\.spec\.ts/],
       // El "modo operación" en recepción se usa en tablet (RNF07): mismo
       // viewport de iPad, con Chromium. El WebKit de Playwright se crashea
       // en el flujo del shell (renderer) y en CI es inestable; el objetivo

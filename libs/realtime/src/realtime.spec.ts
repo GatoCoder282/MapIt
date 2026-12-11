@@ -234,6 +234,10 @@ describe('RealtimeClient', () => {
     };
     clients[0]?.emit('/topic/establishments/est-1', JSON.stringify(created));
     expect(reservations).toHaveBeenCalledExactlyOnceWith(created);
+    const updated = { ...created, eventId: 'event-updated', eventType: 'reservation.updated.v1' };
+    clients[0]?.emit('/topic/establishments/est-1', JSON.stringify(updated));
+    expect(reservations).toHaveBeenLastCalledWith(updated);
+    expect(reservations).toHaveBeenCalledTimes(2);
     expect(payments).toHaveBeenCalledTimes(2);
     expect(spaces).not.toHaveBeenCalled();
     expect(errors).not.toHaveBeenCalled();

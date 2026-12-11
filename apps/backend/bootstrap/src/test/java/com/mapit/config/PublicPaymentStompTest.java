@@ -40,8 +40,9 @@ class PublicPaymentStompTest {
 
   @BeforeEach void setup() {
     when(flags.isEnabled(any(FeatureFlag.class), anyBoolean())).thenReturn(true);
-    interceptor = new RealtimeStompInterceptor(mock(AccessTokenVerifier.class), signed -> Optional.of(signed), mock(RealtimeRoomAccessPort.class), flags);
-    interceptor.publicReservationAccess(access);
+    interceptor = new RealtimeStompInterceptor(
+        mock(AccessTokenVerifier.class), signed -> Optional.of(signed),
+        mock(RealtimeRoomAccessPort.class), flags, access);
   }
 
   @Test void permitsOnlyOwnReservationAndReauthorizesSubscription() {
@@ -113,7 +114,7 @@ class PublicPaymentStompTest {
     var staff = new AuthenticatedPrincipal(UUID.randomUUID(), TenantId.of("demo"), "staff@example.test", UserRole.STAFF);
     when(tokens.verify("staff-token")).thenReturn(Optional.of(staff));
     when(rooms.canSubscribe(staff.tenantId(), staff.id(), "STAFF", establishment, Optional.empty())).thenReturn(true);
-    var handler = new RealtimeStompInterceptor(tokens, signed -> Optional.of(signed), rooms, flags);
+    var handler = new RealtimeStompInterceptor(tokens, signed -> Optional.of(signed), rooms, flags, access);
     var connect = StompHeaderAccessor.create(StompCommand.CONNECT);
     connect.setSessionId("staff-session"); connect.addNativeHeader("Authorization", "Bearer staff-token");
     handler.preSend(message(connect), channel);
@@ -133,7 +134,7 @@ class PublicPaymentStompTest {
     when(tokens.verify("staff-token")).thenReturn(Optional.of(staff));
     when(rooms.canSubscribe(staff.tenantId(), staff.id(), "STAFF", establishment, Optional.empty())).thenReturn(true);
     var handler = new RealtimeStompInterceptor(tokens,
-        signed -> current.get() ? Optional.of(signed) : Optional.empty(), rooms, flags);
+        signed -> current.get() ? Optional.of(signed) : Optional.empty(), rooms, flags, access);
     var connect = StompHeaderAccessor.create(StompCommand.CONNECT);
     connect.setSessionId("staff-session"); connect.addNativeHeader("Authorization", "Bearer staff-token");
     handler.preSend(message(connect), channel);

@@ -12,6 +12,12 @@ public interface ReservationAvailabilityRepository {
 
     int QUICK_PREPARATION_MINUTES = 15;
 
+    default Set<UUID> findConflictingElementIds(
+            TenantId tenantId, Set<UUID> elementIds, ReservationTimeRange timeRange,
+            int preparationMinutes, UUID excludedReservationId) {
+        return findConflictingElementIds(tenantId, elementIds, timeRange, preparationMinutes);
+    }
+
     Set<UUID> findConflictingElementIds(
             TenantId tenantId, Set<UUID> elementIds, ReservationTimeRange timeRange);
 

@@ -119,7 +119,7 @@ interface TopicState {
 
 interface ReservationCreatedEvent {
   readonly eventId: string;
-  readonly eventType: 'reservation.created.v1';
+  readonly eventType: 'reservation.created.v1' | 'reservation.updated.v1';
   readonly schemaVersion: 1;
   readonly establishmentId: string;
 }
@@ -563,7 +563,8 @@ function isReservationCreatedEvent(value: unknown): value is ReservationCreatedE
   if (typeof value !== 'object' || value === null) return false;
   const event = value as Partial<ReservationCreatedEvent>;
   return (
-    event.eventType === 'reservation.created.v1' &&
+    (event.eventType === 'reservation.created.v1' ||
+      event.eventType === 'reservation.updated.v1') &&
     event.schemaVersion === 1 &&
     typeof event.eventId === 'string' &&
     typeof event.establishmentId === 'string'

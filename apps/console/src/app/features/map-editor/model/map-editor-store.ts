@@ -32,15 +32,13 @@ import {
   type Size,
   LAYOUT_VACIO,
   TYPE_DEFAULTS,
+  normalizeLayoutStyle,
+  type ElementFinish,
+  type LayoutStyle,
 } from '@mapit/map-engine';
 
 import { STRINGS } from '../../../core/strings';
-import {
-  mapApiElementToLayoutElement,
-  normalizeLayoutStyle,
-  type LayoutStyle,
-  type ElementFinish,
-} from '../../../core/spatial-layout';
+import { mapApiElementToLayoutElement } from '../../../core/spatial-layout';
 import { EstablishmentContext } from '../../../core/establishment-context';
 
 /** Catálogo de defaults por tipo (fuente única: `libs/map-engine`). */

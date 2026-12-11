@@ -22,6 +22,9 @@ Las salas permitidas son:
 /topic/establishments/{establishmentId}/sectors/{sectorId}
 ```
 
+El canal anónimo `/topic/establishments/{establishmentId}/availability` se autoriza por slug
+de establecimiento, no por JWT; ver [`public-availability-events.md`](public-availability-events.md).
+
 La suscripción se autoriza con el `tenant` y la identidad del JWT. El backend de `spaces` verifica
 que el establecimiento/sector existe, está vivo y pertenece al tenant. No se acepta un `tenantId`
 en el destino ni en el payload enviado por el cliente.
