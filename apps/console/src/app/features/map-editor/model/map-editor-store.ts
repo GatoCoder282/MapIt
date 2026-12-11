@@ -128,9 +128,14 @@ function confirmsLayoutSave(
 
 @Injectable({ providedIn: 'root' })
 export class MapEditorStore {
+  /**
+   * El portapapeles guarda solo diseño (tipo, geometría, acabado y metadatos).
+   * El estado operativo nunca se copia: lo pegado nace DISPONIBLE (RN-9).
+   */
   private readonly clipboard = signal<{
     sectorId: string;
-    element: MapSpaceElement;
+    sourceId: string;
+    design: Pick<MapSpaceElement, 'type' | 'position' | 'size' | 'rotation'>;
     metadata: ElementMetadata;
     finish?: ElementFinish | undefined;
   } | null>(null);
@@ -144,7 +149,13 @@ export class MapEditorStore {
     if (!element || !sectorId || !this.canEdit() || this.busy()) return false;
     this.clipboard.set({
       sectorId,
-      element,
+      sourceId: element.id,
+      design: {
+        type: element.type,
+        position: element.position,
+        size: element.size,
+        rotation: element.rotation,
+      },
       metadata: this.metadataFor(element.id),
       finish: this.appearance().elements[element.id],
     });
@@ -154,21 +165,21 @@ export class MapEditorStore {
   pasteElement(): void {
     const copied = this.clipboard();
     if (!copied || !this.canPaste() || this.busy()) return;
-    const { element, metadata, finish } = copied;
+    const { design, metadata, finish } = copied;
     this.createElementFromDrop(
-      'base:' + element.type,
-      element.position.x + 24,
-      element.position.y + 24,
+      'base:' + design.type,
+      design.position.x + 24,
+      design.position.y + 24,
       {
-        size: element.size,
-        rotation: element.rotation,
+        size: design.size,
+        rotation: design.rotation,
         ...metadata,
         finish,
       },
     );
     const inserted = this.selectedElement();
-    if (inserted && inserted.id !== element.id) {
-      this.clipboard.set({ ...copied, element: { ...element, position: inserted.position } });
+    if (inserted && inserted.id !== copied.sourceId) {
+      this.clipboard.set({ ...copied, design: { ...design, position: inserted.position } });
     }
   }
 
@@ -1369,6 +1380,7 @@ export class MapEditorStore {
             const hasReservations =
               response?.error?.type ===
               'https://mapit.local/problems/element-has-active-reservations';
+            if (hasReservations) this.restoreRejectedDeletions();
             this._conflict.set(response?.status === 409 && !hasReservations);
             this._error.set(
               hasReservations
@@ -1381,6 +1393,42 @@ export class MapEditorStore {
             );
           },
         });
+    });
+  }
+
+  /** El servidor rechazó la baja (reservas activas): se restituyen las mesas
+   * eliminadas del borrador para que el editor no quede bloqueado. */
+  private restoreRejectedDeletions(): void {
+    const saved = Object.values(this._metadata());
+    const removed = saved.filter((el) => !this.elements().some(({ id }) => id === el.id));
+    if (!removed.length) return;
+    this._layout.update((layout) => ({
+      ...layout,
+      elements: [
+        ...saved.map((el) => {
+          const current = layout.elements.find(({ id }) => id === el.id);
+          if (current) return current;
+          const restored = mapApiElementToLayoutElement(el);
+          const draft = this._draftMetadata()[el.id];
+          return draft
+            ? {
+                ...restored,
+                label: draft.label ?? STRINGS.spaces.elements.types[restored.type],
+                capacity: draft.capacity ?? null,
+              }
+            : restored;
+        }),
+        ...layout.elements.filter(({ id }) => !this._metadata()[id]),
+      ],
+    }));
+    const styles = this.baselineAppearance().elements;
+    this._appearance.update((appearance) => {
+      const elements = { ...appearance.elements };
+      for (const { id } of removed) {
+        const style = styles[id];
+        if (style) elements[id] = style;
+      }
+      return normalizeLayoutStyle({ ...appearance, elements });
     });
   }
 

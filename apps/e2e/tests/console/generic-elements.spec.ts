@@ -161,5 +161,8 @@ test('configura modelos genéricos y copia su apariencia dentro del mismo sector
     await expect(elements).toHaveCount(3);
   }
   await page.screenshot({ path: testInfo.outputPath('elementos-copiados.png') });
+  // Guardar tras copiar: la copia nace DISPONIBLE y el guardado no se rompe.
+  await page.getByTestId('map-save').click();
+  await expect(page.getByTestId('map-save')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

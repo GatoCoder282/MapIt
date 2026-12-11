@@ -11,6 +11,7 @@ import type {
 } from '@mapit/api-client';
 import { AuthSession } from '@mapit/auth';
 import { EstablishmentContext } from '../../../core/establishment-context';
+import { STRINGS } from '../../../core/strings';
 
 const MOCK_ELEMENTS: SpaceElement[] = [
   {
@@ -22,7 +23,8 @@ const MOCK_ELEMENTS: SpaceElement[] = [
     width: 80,
     height: 80,
     rotation: 0,
-    state: 'AVAILABLE',
+    // Estado no disponible: copiar/pegar debe ignorarlo (el pegado nace DISPONIBLE).
+    state: 'RESERVED',
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   },
@@ -214,6 +216,16 @@ describe('MapEditorStore', () => {
     expect(store.elements()).toHaveLength(before + 1);
     store.openRoute('sector-2', 'floor-1');
     expect(store.canPaste()).toBe(false);
+  });
+
+  it('duplica el diseño sin copiar el estado operativo de la mesa', () => {
+    store.selectElement('elem-1');
+    expect(store.selectedElement()?.state).toBe('RESERVED');
+    store.createElementFromDrop('copy:elem-1', 400, 300);
+    const duplicated = store.selectedElement()!;
+    expect(duplicated.id).not.toBe('elem-1');
+    expect(duplicated.state).toBe('AVAILABLE');
+    expect(duplicated.size).toEqual({ width: 80, height: 80 });
   });
 
   it('validates configured insertions before changing the draft', () => {
@@ -505,6 +517,36 @@ describe('MapEditorStore', () => {
     store.setSectorDimensions(1600, 1000);
     store.discardChanges();
     expect(store.sectorSize()).toEqual({ width: 1400, height: 900 });
+  });
+
+  it('restaura las mesas eliminadas cuando el servidor las rechaza por reservas activas', async () => {
+    store.selectElement('elem-1');
+    store.saveElementMetadata('elem-1', 'Mesa con reserva', '5');
+    store.copySelectedElement();
+    store.pasteElement();
+    const copied = store.selectedId()!;
+    store.deleteElement('elem-1');
+    expect(store.elements().map(({ id }) => id)).toEqual(['elem-2', copied]);
+
+    mockApi.saveSectorLayout.mockReturnValueOnce(
+      throwError(() => ({
+        status: 409,
+        error: { type: 'https://mapit.local/problems/element-has-active-reservations' },
+      })),
+    );
+    expect(await store.saveChanges()).toBe(false);
+    expect(store.elements().map(({ id }) => id)).toEqual(['elem-1', 'elem-2', copied]);
+    expect(store.elements()[0]).toMatchObject({ label: 'Mesa con reserva', capacity: 5 });
+    expect(store.conflict()).toBe(false);
+    expect(store.error()).toBe(STRINGS.spaces.editor.errors.deleteReserved);
+
+    // El editor no queda bloqueado: el siguiente guardado ya no manda la baja.
+    expect(await store.saveChanges()).toBe(true);
+    const request = mockApi.saveSectorLayout.mock.calls.at(-1)![1];
+    expect(request.deletedElements).toBeUndefined();
+    expect(request.createdElements).toEqual([
+      expect.objectContaining({ id: copied, type: 'TABLE' }),
+    ]);
   });
 
   it('adding and deleting a draft element returns to clean without a server call', async () => {

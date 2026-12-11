@@ -2134,7 +2134,7 @@ const STRINGS_ES = {
         saveIncomplete:
           'El servidor devolvió una distribución incompleta. Tus cambios siguen en el editor.',
         deleteReserved:
-          'Este elemento tiene reservas activas. Deshaz su eliminación o gestiona las reservas antes de volver a guardar.',
+          'Este elemento tiene reservas activas y no se puede retirar del plano: se ha restaurado. Gestiona las reservas e inténtalo de nuevo.',
         notFound: 'Elemento no encontrado.',
         conflict: 'El elemento fue modificado por otro usuario. Recarga la página.',
         selectElementToSave: 'Selecciona un elemento del canvas para guardarlo como plantilla.',

@@ -1685,7 +1685,7 @@ export const STRINGS_EN = {
         saveIncomplete:
           'The server returned an incomplete layout. Your changes are still in the editor.',
         deleteReserved:
-          'This element has active reservations. Undo its removal or manage the reservations before saving again.',
+          'This element has active reservations and cannot be removed from the floor plan: it has been restored. Manage the reservations and try again.',
         notFound: 'Item not found.',
         conflict: 'The item was modified by another user. Reload the page.',
         selectElementToSave: 'Select a canvas element to save as a template.',
