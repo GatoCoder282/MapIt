@@ -93,12 +93,17 @@ test('copia el diseño de una mesa reservada y restaura la mesa cuando el servid
   await page.keyboard.press('Control+c');
   await page.keyboard.press('Control+v');
   await expect(rows).toHaveCount(2);
+  const x = page.getByTestId('map-element-x');
+  // La copia queda seleccionada: espera a que la tarjeta refleje su geometría,
+  // si no se renombra o mueve la mesa equivocada (la carta llega tarde al DOM).
+  await expect(x).toHaveValue('368');
   await page.getByTestId('element-metadata-label').fill('Mesa copia');
   await page.getByTestId('element-metadata-label').blur();
   await expect(rows.filter({ hasText: 'Mesa copia' })).toHaveCount(1);
   await rows.filter({ hasText: 'Mesa reservada' }).click();
-  const x = page.getByTestId('map-element-x');
-  await x.fill(String(Number(await x.inputValue()) + 40));
+  await expect(page.getByTestId('element-metadata-label')).toHaveValue('Mesa reservada');
+  await expect(x).toHaveValue('344');
+  await x.fill('384');
   await x.blur();
   expect((await save()).status()).toBe(200);
   await expect(page.getByRole('alert')).toHaveCount(0);
