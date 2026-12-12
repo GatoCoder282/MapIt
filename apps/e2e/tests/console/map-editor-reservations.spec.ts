@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { companyAdminFixture } from './company-admin-fixture';
+import { reservationWindow } from './reservation-window';
 
 const API = process.env['API_BASE_URL'] ?? 'http://localhost:8080/api/v1';
 
@@ -41,12 +42,12 @@ test('copia el diseño de una mesa reservada y restaura la mesa cuando el servid
     height: 112,
   });
   const person = await create('/people', { fullName: 'Cliente reservas', phone: '+59170088888' });
-  const start = Date.now() + 3_600_000;
+  const { startsAt, endsAt } = reservationWindow();
   const reservation = await create(`/establishments/${company.venueId}/reservations`, {
     personId: person,
     spaceElementIds: [table],
-    startsAt: new Date(start).toISOString(),
-    endsAt: new Date(start + 90 * 60_000).toISOString(),
+    startsAt,
+    endsAt,
     partySize: 2,
   });
 

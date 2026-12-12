@@ -62,16 +62,22 @@ test('reserva anónima real desde la web pública y mesa reservada en la consola
   await page.getByLabel('Correo electrónico').fill(`cliente-${company.slug}@mapit.test`);
   await page.getByLabel('Prefijo de país').selectOption('+591');
   await page.getByLabel('Número de celular').fill('70012345');
-  const savedResponse = page.waitForResponse(
-    (response) =>
+  let savedBody = '';
+  const savedResponse = page.waitForResponse(async (response) => {
+    const isReservation =
       response.request().method() === 'POST' &&
-      new URL(response.url()).pathname === new URL(API + scope + '/reservations').pathname,
-  );
+      new URL(response.url()).pathname === new URL(API + scope + '/reservations').pathname;
+    if (!isReservation) return false;
+    // La SPA navega a /pago al recibir el 201; lee el body antes de que la
+    // navegación lo descarte (Protocol error: No data found...).
+    savedBody = await response.text();
+    return true;
+  });
   await page.getByRole('button', { name: 'Confirmar reserva', exact: true }).click();
   const saved = await savedResponse;
-  expect(saved.status(), await saved.text()).toBe(201);
+  expect(saved.status(), savedBody).toBe(201);
   expect(saved.request().headers()['authorization']).toBeUndefined();
-  const reservation = (await saved.json()) as { id: string; status: string };
+  const reservation = JSON.parse(savedBody) as { id: string; status: string };
   expect(reservation.status).toBe('CREATED');
   await expect(page).toHaveURL(new RegExp(`/pago/${company.slug}/sede/${reservation.id}`), {
     timeout: 15_000,
