@@ -119,6 +119,15 @@ export function capture(cmd, args = [], opts = {}) {
   };
 }
 
+/**
+ * Argumentos de `docker run` para que el contenedor escriba con el UID/GID del host.
+ * Sin esto escribe como root en el bind mount y el proceso del host no puede
+ * reescribir esos archivos después (EACCES). En Windows no hay UID/GID.
+ */
+export function dockerUserArgs(uid = process.getuid?.(), gid = process.getgid?.()) {
+  return uid === undefined || gid === undefined ? [] : ['--user', `${uid}:${gid}`];
+}
+
 /** Lanza un proceso en segundo plano con prefijo de color en cada línea. */
 export function spawnPrefixed(label, color, cmd, args, opts = {}) {
   const [bin, argv, extra] = buildInvocation(cmd, args);
