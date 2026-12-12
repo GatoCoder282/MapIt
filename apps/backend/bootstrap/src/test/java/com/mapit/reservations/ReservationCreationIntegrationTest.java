@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -336,8 +338,13 @@ class ReservationCreationIntegrationTest {
   void quickReservationProtectsPreparationTimeFromOrdinaryReservations() {
     jdbc.update("update space_element set capacity = 4 where tenant_id = ? and id = ?",
         TENANT_A, ELEMENT_A);
+    jdbc.update("update establishment set timezone = 'America/La_Paz' where id = ?",
+        ESTABLISHMENT_A);
     String admin = token(ADMIN_A, TENANT_A, UserRole.ADMIN);
-    Instant start = Instant.now().plusSeconds(3600);
+    // Fijar un horario diurno evita que el intervalo cruce la medianoche local y la
+    // vertical RESTAURANT lo rechace por no admitir pernocta.
+    ZoneId zone = ZoneId.of("America/La_Paz");
+    Instant start = LocalDate.now(zone).plusDays(1).atTime(12, 0).atZone(zone).toInstant();
     Instant end = start.plusSeconds(5400);
 
     http().post()
