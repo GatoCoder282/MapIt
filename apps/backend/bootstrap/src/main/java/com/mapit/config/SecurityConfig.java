@@ -163,6 +163,8 @@ public class SecurityConfig {
                                 UserRole.STAFF.name())
                         .requestMatchers(HttpMethod.GET, "/api/v1/establishments/*/reservations")
                         .hasAnyRole(UserRole.ADMIN.name(), UserRole.MANAGER.name(), UserRole.STAFF.name())
+                        .requestMatchers("/api/v1/establishments/*/reservations/*", "/api/v1/establishments/*/reservations/*/actions")
+                        .hasAnyRole(UserRole.ADMIN.name(), UserRole.MANAGER.name(), UserRole.STAFF.name())
                         // HU-5.03: la bitácora contiene trazabilidad interna del tenant y
                         // su consulta corresponde exclusivamente al administrador.
                         .requestMatchers(HttpMethod.GET, ApiPaths.AUDIT_LOGS)

@@ -5,13 +5,13 @@ import {
   Component,
   computed,
   effect,
+  ElementRef,
   inject,
   Injector,
   linkedSignal,
   signal,
   untracked,
   viewChild,
-  type ElementRef,
   type OnDestroy,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -43,8 +43,10 @@ import type { LocatedElement, OperationalIncident } from '../../../core/operatio
 import { confirmOperationalExit } from '../../../core/operational-exit-guard';
 import { STRINGS } from '../../../core/strings';
 import { QuickReservationStore } from '../model/quick-reservation-store';
+import { ReservationDetailsStore } from '../model/reservation-details-store';
 import { MONITOR_STATES, SpaceMonitorStore } from '../model/space-monitor-store';
 import { QuickReservationComponent } from './quick-reservation';
+import { ReservationDetails } from './reservation-details';
 
 const PANELS = ['table', 'operations', 'quick'] as const;
 type MonitorPanel = (typeof PANELS)[number];
@@ -74,8 +76,9 @@ type MonitorPanel = (typeof PANELS)[number];
     LucideZap,
     LucideX,
     QuickReservationComponent,
+    ReservationDetails,
   ],
-  providers: [SpaceMonitorStore, QuickReservationStore],
+  providers: [SpaceMonitorStore, QuickReservationStore, ReservationDetailsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './space-monitor.html',
   styleUrls: ['./space-monitor.scss', './space-monitor-panel.scss'],
@@ -84,6 +87,15 @@ type MonitorPanel = (typeof PANELS)[number];
 export class SpaceMonitor implements OnDestroy {
   protected readonly store = inject(SpaceMonitorStore);
   protected readonly quickReservation = inject(QuickReservationStore);
+  protected readonly reservationDetails = inject(ReservationDetailsStore);
+  private readonly reservationDetailsElement = viewChild<unknown, ElementRef<HTMLElement>>(
+    'reservationDetails',
+    {
+      read: ElementRef,
+    },
+  );
+  private readonly viewReservationButton =
+    viewChild<ElementRef<HTMLButtonElement>>('viewReservation');
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly session = inject(AuthSession);
@@ -93,19 +105,12 @@ export class SpaceMonitor implements OnDestroy {
   });
   private readonly editorEnabled = inject(FeatureFlagService).isEnabled('map-editor.enabled');
   protected readonly canOpenEditor = computed(() => this.store.canEdit() && this.editorEnabled());
-  protected readonly canCheckIn = computed(
-    () =>
-      this.store.establishment()?.canCheckIn &&
-      ['ADMIN', 'STAFF'].includes(this.session.user()?.role ?? ''),
-  );
   protected readonly canBook = computed(() =>
     ['ADMIN', 'MANAGER', 'STAFF'].includes(this.session.user()?.role ?? ''),
   );
   protected readonly port = inject(MAP_ENGINE);
   protected readonly locale = inject(I18nService).locale;
   protected readonly strings = STRINGS.spaces.editor.monitor;
-  protected readonly checkIn = STRINGS.checkIn;
-  protected readonly reservationForm = STRINGS.reservations.form;
   protected get homeLabel(): string {
     return STRINGS.staffShell.nav.home;
   }
@@ -143,7 +148,7 @@ export class SpaceMonitor implements OnDestroy {
   );
   private previewExit: ReturnType<typeof setTimeout> | undefined;
   protected readonly reservationExpanded = linkedSignal({
-    source: () => this.store.selectedReservation()?.reservation.id,
+    source: () => `${this.store.establishment()?.id}:${this.store.selectedId()}`,
     computation: () => false,
   });
   protected readonly resultsLimit = signal(4);
@@ -229,9 +234,13 @@ export class SpaceMonitor implements OnDestroy {
   }
 
   private selectElement(id: SpaceElementId | null, animate = false): void {
-    if (this.quickReservation.busy()) {
+    if (this.quickReservation.busy() || this.reservationDetails.busy()) {
       this.port.setSelectedElement(this.store.selectedId());
       return;
+    }
+    if (id !== this.store.selectedId() && this.reservationDetails.dirty()) {
+      if (!confirmOperationalExit(false, true)) return;
+      this.reservationDetails.discard();
     }
     if (id && !this.selectableElements().some((element) => element.id === id)) {
       this.port.setSelectedElement(this.store.selectedId());
@@ -258,6 +267,9 @@ export class SpaceMonitor implements OnDestroy {
   }
 
   protected closePanel(animate = false): void {
+    if (!confirmOperationalExit(this.reservationDetails.busy(), this.reservationDetails.dirty()))
+      return;
+    this.reservationDetails.discard();
     this.panelMotion.set(animate);
     this.panelOpen.set(false);
     this.panelToggle()?.nativeElement.focus();
@@ -324,6 +336,9 @@ export class SpaceMonitor implements OnDestroy {
   }
 
   protected handleEscape(event: Event): void {
+    if (event.target instanceof Element && event.target.closest('dialog[open]')) {
+      return;
+    }
     if (this.preview()) {
       event.stopPropagation();
       this.clearPreview();
@@ -397,10 +412,35 @@ export class SpaceMonitor implements OnDestroy {
   }
 
   canDeactivate(): boolean {
-    return confirmOperationalExit(this.quickReservation.busy(), this.quickReservation.dirty());
+    return confirmOperationalExit(
+      this.quickReservation.busy() || this.reservationDetails.busy(),
+      this.quickReservation.dirty() || this.reservationDetails.dirty(),
+    );
+  }
+
+  protected openReservation(): void {
+    const id = this.store.selectedReservation()?.reservation.id;
+    if (!id) return;
+    this.reservationDetails.load(id);
+    this.reservationExpanded.set(true);
+    afterNextRender(() => this.reservationDetailsElement()?.nativeElement.focus(), {
+      injector: this.injector,
+    });
+  }
+
+  protected closeReservation(): void {
+    if (this.reservationDetails.busy() || this.reservationDetails.dirty()) return;
+    this.reservationExpanded.set(false);
+    afterNextRender(
+      () => (this.viewReservationButton()?.nativeElement ?? this.host()?.nativeElement)?.focus(),
+      { injector: this.injector },
+    );
   }
 
   protected locateTable(item: LocatedElement, tabList: HTMLElement): void {
+    if (!confirmOperationalExit(this.reservationDetails.busy(), this.reservationDetails.dirty()))
+      return;
+    this.reservationDetails.discard();
     this.store.locate(item);
     this.port.fitToViewport?.();
     this.activatePanel('table', tabList);

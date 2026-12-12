@@ -22,23 +22,12 @@
       <select
         #floor
         [value]="store.floorId()"
-        [disabled]="!store.floors().length"
+        [disabled]="
+          !store.floors().length || quickReservation.busy() || reservationDetails.busy() || reservationDetails.editing()
+        "
         (change)="store.selectFloor(floor.value)"
       >
         @for (item of store.floors(); track item.id) {
-          <option [value]="item.id">{{ item.name }}</option>
-        }
-      </select>
-    </label>
-    <label>
-      {{ strings.sector }}
-      <select
-        #sector
-        [value]="store.sector()?.id"
-        [disabled]="!store.sectors().length"
-        (change)="store.selectSector(sector.value)"
-      >
-        @for (item of store.sectors(); track item.id) {
           <option [value]="item.id">{{ item.name }}</option>
         }
       </select>
@@ -290,118 +279,93 @@
                     }}</span>
                   </header>
 
-                  <dl class="table-facts">
-                    @if (detail) {
-                      @if (detail.customerName) {
+                  @if (reservationExpanded()) {
+                    <mapit-reservation-details #reservationDetails (closed)="closeReservation()" />
+                  } @else {
+                    @if (detail?.upcoming) {
+                      <p class="panel-hint">{{ strings.reservationDetails.upcoming }}</p>
+                    }
+                    <dl class="table-facts">
+                      @if (detail) {
+                        @if (detail.customerName) {
+                          <div class="fact">
+                            <dt><svg lucideUserRound aria-hidden="true"></svg>{{ strings.reservedBy }}</dt>
+                            <dd>{{ detail.customerName }}</dd>
+                          </div>
+                        }
                         <div class="fact">
-                          <dt><svg lucideUserRound aria-hidden="true"></svg>{{ strings.reservedBy }}</dt>
-                          <dd>{{ detail.customerName }}</dd>
+                          <dt><svg lucideCalendarCheck aria-hidden="true"></svg>{{ strings.dateTime }}</dt>
+                          <dd>
+                            <time [attr.datetime]="detail.reservation.startsAt">{{
+                              detail.reservation.startsAt | localDate: locale() : 'short' : timeZone
+                            }}</time>
+                          </dd>
                         </div>
+                        @if (detail.reservation.partySize !== null && detail.reservation.partySize !== undefined) {
+                          <div class="fact">
+                            <dt><svg lucideUsers aria-hidden="true"></svg>{{ strings.partySize }}</dt>
+                            <dd>{{ detail.reservation.partySize | localNumber: locale() }}</dd>
+                          </div>
+                        }
                       }
                       <div class="fact">
-                        <dt><svg lucideCalendarCheck aria-hidden="true"></svg>{{ strings.dateTime }}</dt>
+                        <dt><svg lucideArmchair aria-hidden="true"></svg>{{ editor.capacity }}</dt>
                         <dd>
-                          <time [attr.datetime]="detail.reservation.startsAt">{{
-                            detail.reservation.startsAt | localDate: locale() : 'short' : timeZone
-                          }}</time>
-                        </dd>
-                      </div>
-                      @if (detail.reservation.partySize !== null && detail.reservation.partySize !== undefined) {
-                        <div class="fact">
-                          <dt><svg lucideUsers aria-hidden="true"></svg>{{ strings.partySize }}</dt>
-                          <dd>{{ detail.reservation.partySize | localNumber: locale() }}</dd>
-                        </div>
-                      }
-                    }
-                    <div class="fact">
-                      <dt><svg lucideArmchair aria-hidden="true"></svg>{{ editor.capacity }}</dt>
-                      <dd>
-                        {{
-                          element.capacity === null
-                            ? editor.capacityUnknown
-                            : (element.capacity | localNumber: locale())
-                        }}
-                      </dd>
-                    </div>
-                  </dl>
-
-                  <div class="action-row">
-                    @if (
-                      canCheckIn() &&
-                      detail?.reservation.status === 'CONFIRMED' &&
-                      (element.state === 'AVAILABLE' || element.state === 'RESERVED')
-                    ) {
-                      <a class="button primary" routerLink="/check-in">{{ strings.registerArrival }}</a>
-                    }
-                    @if (detail) {
-                      <button
-                        type="button"
-                        aria-controls="map-reservation-details"
-                        [attr.aria-expanded]="reservationExpanded()"
-                        (click)="reservationExpanded.set(!reservationExpanded())"
-                      >
-                        <svg lucideCalendarCheck aria-hidden="true"></svg>{{ strings.viewReservation }}
-                      </button>
-                    }
-                    @if (canBook() && element.state === 'AVAILABLE' && quickReservation.scope()) {
-                      <button type="button" class="primary" (click)="activatePanel('quick', tabList)">
-                        {{ strings.createReservation }}
-                      </button>
-                    }
-                    @if (store.canUpdateState()) {
-                      @switch (element.state) {
-                        @case ('OCCUPIED') {
-                          <button
-                            type="button"
-                            class="primary"
-                            [disabled]="store.stateUpdating()"
-                            (click)="store.updateSelectedState('CLEANING')"
-                          >
-                            {{ strings.finishService }}
-                          </button>
-                        }
-                        @case ('CLEANING') {
-                          <button
-                            type="button"
-                            class="primary"
-                            [disabled]="store.stateUpdating()"
-                            (click)="store.updateSelectedState('AVAILABLE')"
-                          >
-                            {{ strings.markReady }}
-                          </button>
-                        }
-                        @case ('OUT_OF_SERVICE') {
-                          <button
-                            type="button"
-                            class="primary"
-                            [disabled]="store.stateUpdating()"
-                            (click)="store.updateSelectedState('AVAILABLE')"
-                          >
-                            {{ strings.enable }}
-                          </button>
-                        }
-                      }
-                    }
-                  </div>
-                  @if (detail) {
-                    <dl class="reservation-details" id="map-reservation-details" [hidden]="!reservationExpanded()">
-                      <div>
-                        <dt>{{ reservationForm.reservationCode }}</dt>
-                        <dd>{{ detail.reservation.id }}</dd>
-                      </div>
-                      <div>
-                        <dt>{{ editor.state }}</dt>
-                        <dd>{{ checkIn.reservationStates[detail.reservation.status] }}</dd>
-                      </div>
-                      <div>
-                        <dt>{{ reservationForm.endsAtLabel }}</dt>
-                        <dd>
-                          <time [attr.datetime]="detail.reservation.endsAt">{{
-                            detail.reservation.endsAt | localDate: locale() : 'short' : timeZone
-                          }}</time>
+                          {{
+                            element.capacity === null
+                              ? editor.capacityUnknown
+                              : (element.capacity | localNumber: locale())
+                          }}
                         </dd>
                       </div>
                     </dl>
+
+                    <div class="action-row">
+                      @if (detail) {
+                        <button #viewReservation type="button" (click)="openReservation()">
+                          <svg lucideCalendarCheck aria-hidden="true"></svg>{{ strings.viewReservation }}
+                        </button>
+                      }
+                      @if (canBook() && element.state === 'AVAILABLE' && quickReservation.scope()) {
+                        <button type="button" class="primary" (click)="activatePanel('quick', tabList)">
+                          {{ strings.createReservation }}
+                        </button>
+                      }
+                      @if (store.canUpdateState()) {
+                        @switch (element.state) {
+                          @case ('OCCUPIED') {
+                            <button
+                              type="button"
+                              class="primary"
+                              [disabled]="store.stateUpdating()"
+                              (click)="store.updateSelectedState('CLEANING')"
+                            >
+                              {{ strings.finishService }}
+                            </button>
+                          }
+                          @case ('CLEANING') {
+                            <button
+                              type="button"
+                              class="primary"
+                              [disabled]="store.stateUpdating()"
+                              (click)="store.updateSelectedState('AVAILABLE')"
+                            >
+                              {{ strings.markReady }}
+                            </button>
+                          }
+                          @case ('OUT_OF_SERVICE') {
+                            <button
+                              type="button"
+                              class="primary"
+                              [disabled]="store.stateUpdating()"
+                              (click)="store.updateSelectedState('AVAILABLE')"
+                            >
+                              {{ strings.enable }}
+                            </button>
+                          }
+                        }
+                      }
+                    </div>
                   }
                   @if (store.stateError()) {
                     <p class="panel-error" role="alert">{{ strings.stateError }}</p>

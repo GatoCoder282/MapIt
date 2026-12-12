@@ -7,67 +7,25 @@ import {
   inject,
   input,
   output,
+  signal,
   untracked,
   viewChild,
 } from '@angular/core';
+import { LucideHand, LucideMaximize, LucideMinus, LucidePlus } from '@lucide/angular';
 import { MAP_ENGINE, type MapLayout } from '@mapit/map-engine';
+// eslint-disable-next-line no-restricted-imports
+import { provideKonvaMapEngine } from '@mapit/map-engine/adapters/konva/konva-map-engine';
 import { STRINGS } from '../../../core/strings';
+
+let nextPublicMapId = 0;
 
 @Component({
   selector: 'mp-public-map',
+  providers: [provideKonvaMapEngine()],
+  imports: [LucideHand, LucideMaximize, LucideMinus, LucidePlus],
+  templateUrl: './public-map.html',
+  styleUrl: './public-map.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<div
-      class="map-scroll"
-      tabindex="0"
-      role="region"
-      [attr.aria-label]="strings.mapTitle"
-      aria-describedby="public-map-help"
-    >
-      <div
-        #host
-        class="map-host"
-        role="img"
-        [attr.aria-label]="strings.mapTitle + ': ' + layout().name"
-        [style.width.px]="layout().size.width"
-        [style.height.px]="layout().size.height"
-      ></div>
-    </div>
-    <p id="public-map-help">{{ strings.mapHelp }}</p>`,
-  styles: `
-    :host {
-      display: block;
-      min-width: 0;
-    }
-    p {
-      margin: 0.5rem 0 0;
-      color: var(--mapit-color-text-variant);
-      font-size: 0.75rem;
-      line-height: 1.5;
-    }
-    .map-scroll {
-      scroll-margin-top: 7rem;
-      height: 20rem;
-      max-width: 100%;
-      overflow: auto;
-      border: 1px solid #adc9ff;
-      border-radius: 20px;
-      background-color: #f5f7fb;
-      background-image:
-        linear-gradient(#e6ecf5 1px, transparent 1px),
-        linear-gradient(90deg, #e6ecf5 1px, transparent 1px);
-      background-size: 40px 40px;
-      box-shadow: 0 2px 5px rgb(38 83 163 / 0.12);
-    }
-    .map-scroll:focus-visible {
-      outline: 2px solid var(--mapit-color-primary);
-      outline-offset: 3px;
-    }
-    .map-host {
-      position: relative;
-      margin-inline: auto;
-      background: white;
-    }
-  `,
 })
 export class PublicMap {
   readonly layout = input.required<MapLayout>();
@@ -75,11 +33,32 @@ export class PublicMap {
   readonly selected = output<string | null>();
   private readonly port = inject(MAP_ENGINE);
   private readonly host = viewChild.required<ElementRef<HTMLElement>>('host');
+  private readonly scroll = viewChild.required<ElementRef<HTMLElement>>('scroll');
   private mounted = false;
   private currentLayout: MapLayout | null = null;
+  protected readonly panning = signal(false);
   protected readonly strings = STRINGS.availability;
+  protected readonly helpId = `public-map-help-${++nextPublicMapId}`;
+
+  focus(): void {
+    this.scroll().nativeElement.focus();
+  }
+
+  protected zoom(factor: number): void {
+    this.port.zoomBy?.(factor);
+  }
+
+  protected fit(): void {
+    this.port.fitToViewport?.();
+  }
+
+  protected togglePan(): void {
+    this.panning.update((value) => !value);
+  }
+
   constructor() {
     inject(DestroyRef).onDestroy(() => this.port.destroy());
+    effect(() => this.port.setPanning?.(this.panning()));
     effect(() => {
       const layout = this.layout();
       const host = this.host().nativeElement;
@@ -94,10 +73,12 @@ export class PublicMap {
               this.selected.emit(id);
             else this.port.setSelectedElement(this.selectedId());
           });
+          this.port.setGridVisible?.(false);
+          this.port.setOperationalDisplay?.(true);
+          this.port.fitToViewport?.();
           this.mounted = true;
         } else if (this.currentLayout !== layout) this.port.load(layout);
         this.currentLayout = layout;
-        this.port.setEditable(false);
         this.port.setSelectedElement(selected);
       });
     });

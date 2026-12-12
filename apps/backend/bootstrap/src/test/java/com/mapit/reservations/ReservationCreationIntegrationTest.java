@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -84,6 +86,7 @@ class ReservationCreationIntegrationTest {
   private static final UUID PERSON_A = uuid("51000000-0000-0000-0000-000000000051");
   private static final UUID PERSON_B = uuid("52000000-0000-0000-0000-000000000051");
   private static final AtomicBoolean FAIL_AUDIT = new AtomicBoolean();
+  private static final AtomicBoolean FAIL_ARRIVAL_AUDIT = new AtomicBoolean();
 
   @LocalServerPort private int port;
   @Autowired private JdbcTemplate jdbc;
@@ -108,6 +111,7 @@ class ReservationCreationIntegrationTest {
   @BeforeEach
   void fixtures() {
     FAIL_AUDIT.set(false);
+    FAIL_ARRIVAL_AUDIT.set(false);
     jdbc.execute("truncate table audit_log");
     jdbc.update(
         "delete from reservation_space_element where tenant_id in (?, ?)", TENANT_A, TENANT_B);
@@ -155,6 +159,60 @@ class ReservationCreationIntegrationTest {
     element(ELEMENT_B, TENANT_B, SECTOR_B, "TABLE", "AVAILABLE");
     person(PERSON_A, TENANT_A, STAFF_A, "Cliente A", "cliente-a@reservation-flow.test");
     person(PERSON_B, TENANT_B, STAFF_B, "Cliente B", "cliente-b@reservation-flow.test");
+  }
+
+  @Test
+  void managesInternalBookingWithVersionIsolationAndAtomicArrival() {
+    jdbc.update("update establishment set type='NIGHTCLUB' where id=?", ESTABLISHMENT_A);
+    jdbc.update("update space_element set capacity=4 where id=?", ELEMENT_A);
+    var auth = bearer(token(ADMIN_A, TENANT_A, UserRole.ADMIN));
+    Instant start = Instant.now().plusSeconds(600);
+    var created = http().post().uri("/api/v1/establishments/{id}/reservations", ESTABLISHMENT_A)
+        .header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+        .body(Map.of("personId", PERSON_A, "spaceElementIds", List.of(ELEMENT_A),
+            "startsAt", start, "endsAt", start.plusSeconds(5400), "partySize", 2))
+        .exchange().expectStatus().isCreated()
+        .expectBody(com.mapit.reservations.infrastructure.reservation.ReservationController.ReservationResponse.class)
+        .returnResult().getResponseBody();
+    assertThat(created).isNotNull();
+    String path = "/api/v1/establishments/" + ESTABLISHMENT_A + "/reservations/" + created.id();
+    var initial = http().get().uri(path).header("Authorization", auth).exchange().expectStatus().isOk()
+        .expectBody(com.mapit.config.ReservationManagementController.Managed.class).returnResult().getResponseBody();
+    assertThat(initial).isNotNull();
+    var accepted = http().post().uri(path + "/actions").header("Authorization", auth)
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(Map.of("action", "CONFIRM", "expectedUpdatedAt", initial.updatedAt()))
+        .exchange().expectStatus().isOk()
+        .expectBody(com.mapit.config.ReservationManagementController.Managed.class).returnResult().getResponseBody();
+    assertThat(accepted).isNotNull();
+    http().post().uri(path + "/actions").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+        .body(Map.of("action", "CANCEL", "expectedUpdatedAt", initial.updatedAt()))
+        .exchange().expectStatus().isEqualTo(409);
+    http().get().uri(path).header("Authorization", bearer(token(STAFF_B, TENANT_B, UserRole.STAFF)))
+        .exchange().expectStatus().isForbidden();
+
+    FAIL_AUDIT.set(true);
+    http().post().uri(path + "/actions").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+        .body(Map.of("action", "CHECK_IN", "expectedUpdatedAt", accepted.updatedAt()))
+        .exchange().expectStatus().is5xxServerError();
+    assertThat(jdbc.queryForObject("select status from reservation where id=?", String.class, created.id())).isEqualTo("CONFIRMED");
+    assertThat(jdbc.queryForObject("select checked_in_at is null from reservation where id=?", Boolean.class, created.id())).isTrue();
+    assertThat(jdbc.queryForObject("select state from space_element where id=?", String.class, ELEMENT_A)).isEqualTo("AVAILABLE");
+    FAIL_AUDIT.set(false);
+
+    FAIL_ARRIVAL_AUDIT.set(true);
+    http().post().uri(path + "/actions").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+        .body(Map.of("action", "CHECK_IN", "expectedUpdatedAt", accepted.updatedAt()))
+        .exchange().expectStatus().is5xxServerError();
+    assertThat(jdbc.queryForObject("select status from reservation where id=?", String.class, created.id())).isEqualTo("CONFIRMED");
+    assertThat(jdbc.queryForObject("select state from space_element where id=?", String.class, ELEMENT_A)).isEqualTo("AVAILABLE");
+    FAIL_ARRIVAL_AUDIT.set(false);
+
+    http().post().uri(path + "/actions").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+        .body(Map.of("action", "CHECK_IN", "expectedUpdatedAt", accepted.updatedAt()))
+        .exchange().expectStatus().isOk().expectBody().jsonPath("$.reservation.status").isEqualTo("ACTIVE");
+    assertThat(jdbc.queryForObject("select checked_in_at is not null from reservation where id=?", Boolean.class, created.id())).isTrue();
+    assertThat(jdbc.queryForObject("select state from space_element where id=?", String.class, ELEMENT_A)).isEqualTo("OCCUPIED");
   }
 
   @Test
@@ -280,8 +338,13 @@ class ReservationCreationIntegrationTest {
   void quickReservationProtectsPreparationTimeFromOrdinaryReservations() {
     jdbc.update("update space_element set capacity = 4 where tenant_id = ? and id = ?",
         TENANT_A, ELEMENT_A);
+    jdbc.update("update establishment set timezone = 'America/La_Paz' where id = ?",
+        ESTABLISHMENT_A);
     String admin = token(ADMIN_A, TENANT_A, UserRole.ADMIN);
-    Instant start = Instant.now().plusSeconds(3600);
+    // Fijar un horario diurno evita que el intervalo cruce la medianoche local y la
+    // vertical RESTAURANT lo rechace por no admitir pernocta.
+    ZoneId zone = ZoneId.of("America/La_Paz");
+    Instant start = LocalDate.now(zone).plusDays(1).atTime(12, 0).atZone(zone).toInstant();
     Instant end = start.plusSeconds(5400);
 
     http().post()
@@ -852,7 +915,8 @@ class ReservationCreationIntegrationTest {
     @Primary
     AuditEventRecorder controlledAuditRecorder(JdbcAuditLogRepository delegate) {
       return event -> {
-        if (FAIL_AUDIT.get()) {
+        if (FAIL_AUDIT.get() || (FAIL_ARRIVAL_AUDIT.get()
+            && event.resourceType() == com.mapit.shared.audit.AuditResourceType.SPACE_ELEMENT)) {
           throw new IllegalStateException("Fallo de auditoría controlado por la prueba");
         }
         delegate.record(event);

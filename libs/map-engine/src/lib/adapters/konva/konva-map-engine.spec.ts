@@ -94,6 +94,82 @@ describe('KonvaMapEngine', () => {
     );
   });
 
+  it('draws the configured table furniture when public availability is present', () => {
+    engine.mount(host, {
+      ...layout,
+      elements: [
+        {
+          ...element,
+          availability: 'AVAILABLE',
+          attributes: { finishVariant: 'oval', finishColor: '#ff0000' },
+        },
+      ],
+    });
+
+    const artwork = node().findOne<Konva.Group>('.operational-art')!;
+    expect(artwork).toBeDefined();
+    expect(artwork.getChildren().filter((child) => child.getClassName() === 'Group')).toHaveLength(
+      6,
+    );
+    expect(node().findOne('.table-fallback')).toBe(artwork);
+  });
+
+  it('keeps the availability stroke on top of the operational public map', () => {
+    engine.mount(host, {
+      ...layout,
+      elements: [{ ...element, availability: 'RESERVED' }],
+    });
+    engine.setOperationalDisplay(true);
+
+    const shape = node().findOne<Konva.Rect>('.shape')!;
+    expect(shape.stroke()).toBe('#d97706');
+    expect(shape.strokeWidth()).toBe(3);
+    expect(node().findOne('.table-fallback')).toBeDefined();
+  });
+
+  it('paints the configured room finish in the public sector view', () => {
+    engine.mount(host, {
+      ...layout,
+      appearance: { floorColor: '#312e81', wallColor: '#111827', floorPattern: 'plain' },
+    });
+
+    const background = engine['layer']!.getChildren()[0] as Konva.Group;
+    expect(background.getClassName()).toBe('Group');
+    expect((background.getChildren()[0] as Konva.Rect).fill()).toBe('#312e81');
+    expect(engine['layer']!.findOne('.sector-border')).toBeUndefined();
+  });
+
+  it('uses the public availability color for the element stroke', () => {
+    engine.mount(host, {
+      ...layout,
+      elements: [{ ...element, availability: 'AVAILABLE' }],
+    });
+    const shape = node().findOne<Konva.Rect>('.shape')!;
+    expect(shape.stroke()).toBe('#059669');
+    expect(shape.strokeWidth()).toBe(3);
+
+    engine.load({
+      ...layout,
+      elements: [{ ...element, availability: 'RESERVED' }],
+    });
+    expect(shape.stroke()).toBe('#d97706');
+
+    engine.load({
+      ...layout,
+      elements: [{ ...element, availability: 'UNAVAILABLE' }],
+    });
+    expect(shape.stroke()).toBe('#4b5563');
+  });
+
+  it('keeps the neutral editor stroke when public availability is absent', () => {
+    const { availability: _availability, ...withoutAvailability } = element;
+    engine.mount(host, { ...layout, elements: [withoutAvailability] });
+
+    const shape = node().findOne<Konva.Rect>('.shape')!;
+    expect(shape.stroke()).toBe('#94a3b8');
+    expect(shape.strokeWidth()).toBe(1.5);
+  });
+
   afterEach(() => {
     engine.destroy();
     host.remove();

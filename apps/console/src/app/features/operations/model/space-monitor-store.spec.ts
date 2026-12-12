@@ -149,10 +149,11 @@ describe('SpaceMonitorStore', () => {
     });
   });
 
-  it('updates at the start and end boundaries and when a reservation is cancelled', () => {
+  it('marks upcoming reservations as reserved until their end or cancellation', () => {
     reserve();
     now.set(Date.parse('2026-11-26T19:59:59Z'));
-    expect(store.counts().AVAILABLE).toBe(1);
+    expect(store.counts().RESERVED).toBe(1);
+    expect(store.reservationFor('table-1')?.upcoming).toBe(true);
     now.set(Date.parse('2026-11-26T20:00:00Z'));
     expect(store.counts().RESERVED).toBe(1);
     now.set(Date.parse('2026-11-26T21:00:00Z'));

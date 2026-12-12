@@ -1,4 +1,4 @@
-package com.mapit.spaces.domain.sector;
+package com.mapit.shared.spaces;
 
 import java.util.LinkedHashMap;
 import java.util.Map;

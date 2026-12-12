@@ -12,13 +12,18 @@ import {
   type ElementRef,
   type OnInit,
 } from '@angular/core';
-import { MAP_ENGINE, TYPE_DEFAULTS, type SpaceElement, type Size } from '@mapit/map-engine';
+import {
+  MAP_ENGINE,
+  TYPE_DEFAULTS,
+  withElementFinish,
+  type SpaceElement,
+  type Size,
+} from '@mapit/map-engine';
 import { ElementTypeIconComponent } from '@mapit/ui-kit';
 import { LucideCheck, LucideChevronRight, LucideMinus, LucidePlus } from '@lucide/angular';
 import { STRINGS } from '../../../core/strings';
 import { EstablishmentContext } from '../../../core/establishment-context';
 import { SpacesStore } from '../../../core/establishment-structure/spaces-store';
-import { withElementFinish } from '../../../core/spatial-layout';
 import { MapEditorStore, type ElementInsertion } from '../model/map-editor-store';
 import { mapDefinition, type ElementModel } from '../model/element-catalog';
 

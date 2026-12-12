@@ -16,7 +16,7 @@ import {
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { combineLatest, map } from 'rxjs';
-import { MAP_ENGINE } from '@mapit/map-engine';
+import { MAP_ENGINE, withElementFinish, type LayoutStyle } from '@mapit/map-engine';
 import { FeatureFlagService } from '@mapit/feature-flags';
 import { ElementTypeIconComponent } from '@mapit/ui-kit';
 import {
@@ -42,7 +42,6 @@ import { ElementLibraryComponent } from './element-library';
 import { ElementPropertiesCardComponent } from './element-properties-card';
 import { LayoutStyleComponent } from './layout-style';
 import { FloorSetupGuide } from './floor-setup-guide';
-import { withElementFinish, type LayoutStyle } from '../../../core/spatial-layout';
 import { MapEditorStore } from '../model/map-editor-store';
 import { localizeString, STRINGS } from '../../../core/strings';
 import { EstablishmentContext } from '../../../core/establishment-context';

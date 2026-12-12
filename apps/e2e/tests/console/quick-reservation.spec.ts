@@ -3,7 +3,7 @@ import { companyAdminFixture } from './company-admin-fixture';
 
 const API = process.env['API_BASE_URL'] ?? 'http://localhost:8080/api/v1';
 
-test('crea una reserva rápida real, conserva el estado físico y bloquea el solapamiento', async ({
+test('crea una reserva rápida real, marca la mesa reservada y bloquea el solapamiento', async ({
   page,
   request,
   baseURL,
@@ -83,12 +83,14 @@ test('crea una reserva rápida real, conserva el estado físico y bloquea el sol
     }
   });
   await page.setViewportSize({ width: 1672, height: 1050 });
-  const open = async () => {
+  const open = async (reserved = false) => {
     await page.goto(`/map?floorId=${floor}&sectorId=${sector}`);
     await expect(page.getByRole('heading', { name: 'Mapa', exact: true })).toBeVisible({
       timeout: 30_000,
     });
-    await expect(page.getByTestId('monitor-count-AVAILABLE')).toHaveText('1');
+    await expect(
+      page.getByTestId(`monitor-count-${reserved ? 'RESERVED' : 'AVAILABLE'}`),
+    ).toHaveText('1');
     await page.getByTestId('monitor-canvas').click();
     await page.getByRole('tab', { name: 'Reserva rápida', exact: true }).click();
     await expect(page.getByRole('tabpanel')).toHaveAccessibleName('Reserva rápida');
@@ -197,6 +199,7 @@ test('crea una reserva rápida real, conserva el estado físico y bloquea el sol
   });
   expect(Date.parse(submitted.endsAt) - Date.parse(submitted.startsAt)).toBe(90 * 60_000);
   await expect(page.getByText('Reserva creada.', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('monitor-count-RESERVED')).toHaveText('1');
   const saved = JSON.parse(body) as { id: string };
   const list = await request.get(API + '/reservations', {
     headers,
@@ -216,7 +219,7 @@ test('crea una reserva rápida real, conserva el estado físico y bloquea el sol
   );
   const duplicate = await request.post(API + reservationPath, { headers, data: submitted });
   expect(duplicate.status(), await duplicate.text()).toBe(409);
-  await open();
+  await open(true);
   await name.fill('Ana Segunda');
   await phone.fill('70004321');
   await date.fill(future);
