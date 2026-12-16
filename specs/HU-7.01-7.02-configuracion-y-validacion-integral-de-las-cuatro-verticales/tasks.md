@@ -41,6 +41,45 @@
 - [ ] Regresión HU-6.01/6.02/6.03 (`PublicAvailability*`, `PublicReservation*`, `PublicPaymentFlow*`).
 - [ ] `pnpm api:check`, `pnpm check`, `pnpm be:test`, `pnpm be:it`, `pnpm fe:test`.
 
+## MAP-327 — Fase 1: preparación y cobertura (8/12/2026)
+
+- [x] Actualizar origin/main y crear rama propia desde d33bbf0 en un worktree independiente; conservar MAP-328 y la rama histórica intactas.
+- [x] Registrar CA-1…CA-18, pruebas de main, material histórico, huecos y bloqueos en [validation-map-327.md](validation-map-327.md).
+- [x] Seleccionar VP/PA/PR/PF/CR/SE/RL y pruebas frontend actuales para conservar; reservar VR/BW y casos verticales históricos para adaptación tras integrar dependencias.
+- [ ] Confirmar e integrar las entregas de MAP-326, MAP-234 y MAP-248; contrastar el alcance ya presente de MAP-247 en main.
+- [ ] Siguiente incremento: adaptar solo las pruebas verticales faltantes, revisar fallback de Unleash y fechas fijas, y verificar contratos sin copiar la cadena histórica.
+- [ ] Ejecutar pruebas focalizadas, pnpm api:lint, api:check, check y be:it cuando corresponda; registrar commit, comando, resultado y evidencia. Playwright/aceptación de CA-17 queda en MAP-328.
+
+### Nota de ejecución — MAP-327, fase 1
+
+Base: origin/main d33bbf00f8155f1c7822d20a86b097ff82128124. La rama histórica de christian799-hub diverge 9/22 commits respecto de main remoto y contiene trabajo de otras subtareas. En main ya existen perfil y pruebas de MAP-232, política de elementos basada en catálogo, prueba de biblioteca de hotel y algunas comprobaciones de ventana de restaurante; no equivalen a la reserva por cuatro verticales. No se modificaron código, contrato, pruebas, Jira ni datos. No se ejecutaron suites en esta fase documental.
+
+## MAP-327 — Fase 2: cobertura independiente (8/12/2026)
+
+- [x] CA-4: probar tenantId en UnleashContext, decisiones A/B, OFF explícito y delegación del default true de hotel/salón; conservar pruebas de otras flags.
+- [x] CA-7: ampliar SpaceElementApiIntegrationTest con SEAT en restaurante (400), junto al ROOM existente; no duplicar SpaceElementTypePolicyTest.
+- [x] Ejecutar solo UnleashFeatureFlagAdapterTest: 4 pruebas, 0 fallos, 0 errores, BUILD SUCCESSFUL.
+- [x] Ejecutar SpaceElementApiIntegrationTest en la fase 3; la fase 2 solo añadió el caso.
+- [ ] Aclarar D3 frente a la caché del SDK: una interrupción conserva el valor conocido; el default true se aplica sin configuración de la flag. Ver [matriz](validation-map-327.md#fase-2--ca-4-y-ca-7-8122026).
+- [ ] Esperar MAP-326/234/248 para adaptar pruebas de reservas y frontend; mantener pendiente MAP-328 para CA-17.
+
+### Nota de ejecución — MAP-327, fase 2
+
+La prueba unitaria focalizada se ejecutó sobre d33bbf0 más los cambios locales de esta fase. El XML Gradle de UnleashFeatureFlagAdapterTest registró 4/4. SpotlessJavaCheck de los dos módulos pasó después de corregir finales de línea CRLF en los Java editados; el primer intento falló solo por formato. El mock de fallback no es evidencia de una caída real. SpaceElementApiIntegrationTest, suites completas y pnpm check no se ejecutaron. No se modificaron código funcional, contratos ni otras ramas.
+
+## MAP-327 — Fase 3: integración focalizada y entrega parcial (8/12/2026)
+
+- [x] Confirmar rama d33bbf0 y diff local; Docker Desktop 29.7.2 disponible fuera del sandbox.
+- [x] Ejecutar en una invocación VerticalProfileIntegrationTest y SpaceElementApiIntegrationTest: 6/6 + 9/9, 0 fallos, 0 errores, 0 omitidos.
+- [x] Registrar CA-1/2/3 y CA-7 verificados sobre esta base; conservar CA-4 parcial.
+- [x] Proponer en [validation-map-327.md](validation-map-327.md#fase-3--integración-focalizada-y-entrega-parcial-8122026) la aclaración de D3 sobre caché, OFF explícito y default true; pendiente de confirmación del equipo.
+- [ ] Integrar dependencias MAP-326/234/248 y ejecutar regresiones finales, contratos y CA-17 en su ticket MAP-328.
+- [ ] Antes de cualquier commit: ejecutar pnpm check y confirmar que incluya backend; después cumplir el control previo al push.
+
+### Nota de ejecución — MAP-327, fase 3
+
+Comando: node tools/scripts/gradle.mjs :bootstrap:integrationTest --tests "com.mapit.verticals.VerticalProfileIntegrationTest" --tests "com.mapit.spaces.SpaceElementApiIntegrationTest". Base d33bbf00f8155f1c7822d20a86b097ff82128124 con diff local de MAP-327. BUILD SUCCESSFUL; XML: 15 pruebas, 0 fallos, 0 errores, 0 omitidas. Hubo avisos del NotificationDeliveryWorker durante el apagado del contexto sin fallos de JUnit. No se ejecutaron suites completas, pnpm check ni E2E. La entrega es parcial y no completa MAP-327/MAP-328.
+
 ## MAP-249 — E2E y aceptación reproducible de Restaurante, Discoteca, Salón y Hotel
 
 - [ ] `apps/e2e/tests/public-web/verticals.spec.ts`: una reserva pública por vertical y negativos por API.
@@ -80,3 +119,13 @@
 - Verificación: `pnpm be:test` verde; `VerticalProfileIntegrationTest` (6 casos) verde con
   Testcontainers; `ng test libs` de flags (7) verde; `pnpm fe:typecheck` y ESLint de los
   archivos tocados sin avisos.
+
+## MAP-327 — Corrección focalizada del CI de PR #96 (9/12/2026)
+
+- [x] Revisar el fallo remoto de `ReservationCreationIntegrationTest.quickReservationProtectsPreparationTimeFromOrdinaryReservations`: 201 esperado, 400 obtenido en [job de integración bootstrap](https://github.com/GatoCoder282/MapIt/actions/runs/48207463557/job/147975885995), base `66e0b2f14d39de3b9f6c7c58fd862885d64427e1`.
+- [x] Confirmar la dependencia temporal: restaurante con zona predeterminada `America/La_Paz`, reserva de 90 minutos y prohibición de cruce de fecha local; el horario aproximado del CI produce 23:04–00:34. El cuerpo HTTP remoto no está disponible, por lo que la causa exacta de ese 400 sigue inferida.
+- [x] Fijar únicamente el inicio del método a mañana a las 12:00 locales, sin cambiar duración, 201/409, `partySize` ni evento persistido.
+- [x] Ejecutar solo el método afectado: primer intento detenido por Docker no iniciado (`initializationError`); segundo intento, con Docker 29.7.2, `BUILD SUCCESSFUL` y XML 1/1, 0 fallos, 0 errores, 0 omitidas.
+- [x] Verificar formato Java con `:bootstrap:spotlessJavaCheck`.
+- [x] Verificar formato Markdown y `git diff --check`: ambos aprobados.
+- [ ] Antes del commit y push posteriores, ejecutar `pnpm check`; esperar confirmación de GitHub Actions. Mantener el PR #96 en borrador.
