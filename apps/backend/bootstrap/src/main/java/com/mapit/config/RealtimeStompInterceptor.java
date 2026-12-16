@@ -31,6 +31,7 @@ import com.mapit.identity.domain.CurrentStaffIdentity;
 import com.mapit.reservations.application.reservation.PublicReservationAccessService;
 import com.mapit.shared.flags.FeatureFlag;
 import com.mapit.shared.flags.FeatureFlagPort;
+import com.mapit.shared.realtime.PublicAvailabilityTopic;
 import com.mapit.shared.realtime.RealtimeDestination;
 import com.mapit.shared.realtime.RealtimeRoomAccessPort;
 
@@ -44,8 +45,9 @@ public final class RealtimeStompInterceptor implements ChannelInterceptor {
   private final CurrentStaffIdentity identities;
   private final RealtimeRoomAccessPort rooms;
   private final FeatureFlagPort flags;
-  private @Nullable PublicReservationAccessService reservations;
+  private final PublicReservationAccessService reservations;
   private final ConcurrentHashMap<String, PublicReservationPrincipal> publicSessions = new ConcurrentHashMap<>();
+  private final ConcurrentHashMap<String, PublicAvailabilityPrincipal> availabilitySessions = new ConcurrentHashMap<>();
   private final ConcurrentHashMap<String, AuthenticatedPrincipal> staffSessions = new ConcurrentHashMap<>();
   private final ConcurrentHashMap<String,String> notificationSessionKeys = new ConcurrentHashMap<>();
   private @Nullable NotificationStompAccess notificationAccess;
@@ -53,18 +55,15 @@ public final class RealtimeStompInterceptor implements ChannelInterceptor {
   void notificationAccess(NotificationStompAccess access) { this.notificationAccess=access; }
 
 
-  @Autowired
-  void publicReservationAccess(PublicReservationAccessService reservations) {
-    this.reservations = reservations;
-  }
-
   public RealtimeStompInterceptor(
       AccessTokenVerifier tokens, CurrentStaffIdentity identities,
-      RealtimeRoomAccessPort rooms, FeatureFlagPort flags) {
+      RealtimeRoomAccessPort rooms, FeatureFlagPort flags,
+      PublicReservationAccessService reservations) {
     this.tokens = tokens;
     this.identities = identities;
     this.rooms = rooms;
     this.flags = flags;
+    this.reservations = reservations;
   }
 
   @Override
@@ -106,12 +105,20 @@ public final class RealtimeStompInterceptor implements ChannelInterceptor {
     if (!flags.isEnabled(FeatureFlag.REALTIME_WEBSOCKET, true)) {
       throw new MessagingException("El tiempo real está temporalmente desactivado");
     }
-    if (accessor.getSessionId()!=null && (staffSessions.containsKey(accessor.getSessionId()) || publicSessions.containsKey(accessor.getSessionId()))) {
+    if (accessor.getSessionId()!=null && (staffSessions.containsKey(accessor.getSessionId())
+        || publicSessions.containsKey(accessor.getSessionId())
+        || availabilitySessions.containsKey(accessor.getSessionId()))) {
       throw new MessagingException("La sesión STOMP ya tiene identidad");
     }
     String authorization = accessor.getFirstNativeHeader("Authorization");
-    if (authorization == null && accessor.getFirstNativeHeader("X-Reservation-Access") != null) {
-      return connectReservation(message, accessor);
+    if (authorization == null) {
+      if (accessor.getFirstNativeHeader("X-Reservation-Access") != null) {
+        return connectReservation(message, accessor);
+      }
+      if (accessor.getFirstNativeHeader("tenantSlug") != null
+          || accessor.getFirstNativeHeader("establishmentSlug") != null) {
+        return connectAvailability(message, accessor);
+      }
     }
     if (authorization == null || !authorization.startsWith(BEARER_PREFIX)) {
       throw new MessagingException("STOMP CONNECT requiere Authorization Bearer");
@@ -145,6 +152,7 @@ public final class RealtimeStompInterceptor implements ChannelInterceptor {
     if (command == null) return message;
     if (command == StompCommand.DISCONNECT && accessor.getSessionId() != null) {
       publicSessions.remove(accessor.getSessionId());
+      availabilitySessions.remove(accessor.getSessionId());
       staffSessions.remove(accessor.getSessionId());
       notificationSessionKeys.remove(accessor.getSessionId());
     }
@@ -160,6 +168,11 @@ public final class RealtimeStompInterceptor implements ChannelInterceptor {
   private void authorizeSubscription(StompHeaderAccessor accessor) {
     if (!flags.isEnabled(FeatureFlag.REALTIME_WEBSOCKET, true)) {
       throw new MessagingException("El tiempo real está temporalmente desactivado");
+    }
+    if (accessor.getUser() instanceof PublicAvailabilityPrincipal principal) {
+      String allowed = PublicAvailabilityTopic.topic(principal.establishmentId());
+      if (!allowed.equals(accessor.getDestination())) throw new MessagingException("Destino público no permitido");
+      return;
     }
     if (accessor.getUser() instanceof PublicReservationPrincipal principal) {
       String allowed = "/topic/reservations/" + principal.reservationId() + "/payments";
@@ -189,6 +202,28 @@ public final class RealtimeStompInterceptor implements ChannelInterceptor {
     }
   }
 
+  private Message<?> connectAvailability(Message<?> message, StompHeaderAccessor accessor) {
+    try {
+      String tenantSlug = requiredHeader(accessor, "tenantSlug");
+      String establishmentSlug = requiredHeader(accessor, "establishmentSlug");
+      var venue = reservations.publicEstablishment(tenantSlug, establishmentSlug);
+      if (!tenantSlug.equals(venue.tenantSlug()) || !establishmentSlug.equals(venue.establishmentSlug())) {
+        throw new MessagingException("Acceso público STOMP inválido");
+      }
+      PublicAvailabilityPrincipal principal = new PublicAvailabilityPrincipal(
+          tenantSlug, establishmentSlug, venue.id());
+      String sessionId = accessor.getSessionId();
+      if (sessionId != null) availabilitySessions.put(sessionId, principal);
+      accessor.setUser(principal);
+      accessor.setLeaveMutable(true);
+      return MessageBuilder.createMessage(message.getPayload(), accessor.getMessageHeaders());
+    } catch (MessagingException exception) {
+      throw exception;
+    } catch (RuntimeException exception) {
+      throw new MessagingException("Acceso público STOMP inválido");
+    }
+  }
+
   private Message<?> connectReservation(Message<?> message, StompHeaderAccessor accessor) {
     try {
       PublicReservationPrincipal principal = new PublicReservationPrincipal(
@@ -212,10 +247,8 @@ public final class RealtimeStompInterceptor implements ChannelInterceptor {
   }
 
   private void authorizePublic(PublicReservationPrincipal principal) {
-    PublicReservationAccessService service = reservations;
-    if (service == null) throw new MessagingException("Acceso público no disponible");
     try {
-      service.authorize(principal.tenantSlug(), principal.establishmentSlug(), principal.reservationId(), principal.token());
+      reservations.authorize(principal.tenantSlug(), principal.establishmentSlug(), principal.reservationId(), principal.token());
     } catch (RuntimeException exception) {
       throw new MessagingException("Credencial pública inválida o vencida");
     }
@@ -225,6 +258,13 @@ public final class RealtimeStompInterceptor implements ChannelInterceptor {
   @Nullable Message<?> authorizeOutbound(Message<?> message) {
     if (SimpMessageHeaderAccessor.getMessageType(message.getHeaders()) != SimpMessageType.MESSAGE) return message;
     String sessionId = SimpMessageHeaderAccessor.getSessionId(message.getHeaders());
+    PublicAvailabilityPrincipal availability = sessionId == null ? null : availabilitySessions.get(sessionId);
+    if (availability != null) {
+      if (!flags.isEnabled(FeatureFlag.REALTIME_WEBSOCKET, true)
+          || !PublicAvailabilityTopic.topic(availability.establishmentId())
+              .equals(SimpMessageHeaderAccessor.getDestination(message.getHeaders()))) return null;
+      return message;
+    }
     PublicReservationPrincipal principal = sessionId == null ? null : publicSessions.get(sessionId);
     if (principal == null) {
       AuthenticatedPrincipal staff = sessionId == null ? null : staffSessions.get(sessionId);
@@ -271,7 +311,13 @@ public final class RealtimeStompInterceptor implements ChannelInterceptor {
   }
 
   @EventListener
-  public void sessionDisconnected(SessionDisconnectEvent event) { publicSessions.remove(event.getSessionId()); staffSessions.remove(event.getSessionId()); notificationSessionKeys.remove(event.getSessionId()); }
+  public void sessionDisconnected(SessionDisconnectEvent event) { publicSessions.remove(event.getSessionId()); availabilitySessions.remove(event.getSessionId()); staffSessions.remove(event.getSessionId()); notificationSessionKeys.remove(event.getSessionId()); }
+
+  private record PublicAvailabilityPrincipal(String tenantSlug, String establishmentSlug,
+      UUID establishmentId) implements java.security.Principal {
+    @Override public String getName() { return "availability:" + establishmentId; }
+    @Override public String toString() { return "PublicAvailabilityPrincipal[REDACTED]"; }
+  }
 
   private record PublicReservationPrincipal(String tenantSlug, String establishmentSlug,
       UUID reservationId, String token) implements java.security.Principal {
