@@ -20,7 +20,7 @@ test('editar la distribución, proteger las salidas y recuperar el plano guardad
   const headers = { Authorization: 'Bearer ' + session.accessToken };
   const create = async (path: string, data: Record<string, unknown>) => {
     const response = await request.post(API + path, { headers, data });
-    expect(response.status(), path).toBe(201);
+    expect(response.status(), `${path}: ${await response.text()}`).toBe(201);
     return ((await response.json()) as { id: string }).id;
   };
   const floor = await create(`/establishments/${company.venueId}/floors`, { name: 'Piso 1' });
