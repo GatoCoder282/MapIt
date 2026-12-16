@@ -13,6 +13,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { QuickReservationStore } from '../model/quick-reservation-store';
+import { ReservationDetailsStore } from '../model/reservation-details-store';
 import { SpaceMonitorStore } from '../model/space-monitor-store';
 import { SpaceMonitor } from './space-monitor';
 
@@ -137,6 +138,13 @@ describe('SpaceMonitor responsive UI and accessibility', () => {
       reset: vi.fn(),
     };
 
+    const fakeReservationDetailsStore = {
+      busy: signal(false),
+      editing: signal(false),
+      dirty: signal(false),
+      discard: vi.fn(),
+    };
+
     await TestBed.configureTestingModule({
       imports: [SpaceMonitor],
       providers: [
@@ -158,6 +166,7 @@ describe('SpaceMonitor responsive UI and accessibility', () => {
           providers: [
             { provide: SpaceMonitorStore, useValue: fakeMonitorStore },
             { provide: QuickReservationStore, useValue: fakeQuickStore },
+            { provide: ReservationDetailsStore, useValue: fakeReservationDetailsStore },
           ],
         },
       })
