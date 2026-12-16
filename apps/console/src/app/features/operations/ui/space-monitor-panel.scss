@@ -50,22 +50,6 @@ $line: var(--mapit-color-border);
   border-top: 1px solid $line;
 }
 
-.reservation-details:not([hidden]) {
-  display: grid;
-  gap: 0.5rem;
-  padding: 0.75rem;
-  border: 1px solid $line;
-  border-radius: var(--mapit-radius-lg);
-  color: $muted;
-  font-size: 0.8125rem;
-  overflow-wrap: anywhere;
-
-  dd {
-    color: $ink;
-    font-weight: 650;
-  }
-}
-
 .fact {
   display: grid;
   gap: 0.125rem;

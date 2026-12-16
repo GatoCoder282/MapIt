@@ -10,7 +10,10 @@ test('Mapa conserva la selección entre pestañas y actualiza el estado en vivo'
   baseURL,
 }) => {
   test.setTimeout(90_000);
-  const company = await companyAdminFixture(request);
+  // NIGHTCLUB permite cruzar medianoche: la reserva debe empezar dentro de la
+  // ventana de incidencias (45 min), imposible de garantizar con RESTAURANT
+  // cuando el test corre cerca de la medianoche local.
+  const company = await companyAdminFixture(request, 'NIGHTCLUB');
   const login = await request.post(API + '/auth/global-login', {
     data: { email: company.email, password: company.password },
   });

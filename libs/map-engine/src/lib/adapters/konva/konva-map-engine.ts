@@ -882,7 +882,7 @@ export class KonvaMapEngine implements MapEnginePort {
 
     const { width, height } = layout.size;
     this.layer.add(
-      this.operational || this.layoutFinish
+      this.operational || this.layoutFinish || layout.appearance
         ? roomFinish(layout.size, layout.appearance)
         : new Konva.Rect({
             width,
@@ -1142,7 +1142,7 @@ export class KonvaMapEngine implements MapEnginePort {
 
   private syncFurnitureFallback(node: Konva.Group, el: SpaceElement, round: boolean): void {
     let previous = node.findOne<Konva.Group>('.table-fallback');
-    if (this.operational || this.layoutFinish) {
+    if (this.operational || this.layoutFinish || el.availability) {
       const key = JSON.stringify([
         el.type,
         round,
@@ -1172,7 +1172,7 @@ export class KonvaMapEngine implements MapEnginePort {
       return;
     }
     if (previous?.hasName('operational-art')) previous.destroy();
-    if (el.type !== 'TABLE' || el.availability) return;
+    if (el.type !== 'TABLE') return;
     const decor =
       node.findOne<Konva.Group>('.table-fallback') ??
       new Konva.Group({ name: 'table-fallback', listening: false });
@@ -1527,12 +1527,21 @@ export class KonvaMapEngine implements MapEnginePort {
       return;
     }
     const state = this.layoutFinish ? 'AVAILABLE' : paintState(el);
-    if ((this.operational || this.layoutFinish) && shape.getParent()?.findOne('.operational-art')) {
+    if (
+      !el.availability &&
+      (this.operational || this.layoutFinish) &&
+      shape.getParent()?.findOne('.operational-art')
+    ) {
       shape.setAttrs({ fill: 'transparent', stroke: 'transparent', shadowEnabled: false });
       return;
     }
     shape.shadowEnabled(true);
     shape.fill(EDITOR.furniture);
+    if (el.availability) {
+      shape.stroke(STATE_COLORS[state].stroke);
+      shape.strokeWidth(3);
+      return;
+    }
     shape.stroke(state === 'AVAILABLE' ? EDITOR.furnitureStroke : STATE_COLORS[state].stroke);
     shape.strokeWidth(state === 'AVAILABLE' ? 1.5 : 3);
   }

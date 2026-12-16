@@ -25,7 +25,7 @@ class NotificationStompSecurityTest {
     final NotificationAuthorizationPort grants=mock(NotificationAuthorizationPort.class);
     final AtomicBoolean current=new AtomicBoolean(true);
     final AccessTokenVerifier tokens=mock(AccessTokenVerifier.class);
-    final RealtimeStompInterceptor interceptor=new RealtimeStompInterceptor(tokens,signed->current.get()?Optional.of(signed):Optional.empty(),mock(RealtimeRoomAccessPort.class),flags);
+    final RealtimeStompInterceptor interceptor=new RealtimeStompInterceptor(tokens,signed->current.get()?Optional.of(signed):Optional.empty(),mock(RealtimeRoomAccessPort.class),flags,mock(com.mapit.reservations.application.reservation.PublicReservationAccessService.class));
     final MessageChannel channel=mock(MessageChannel.class);
     NotificationStompSecurityTest(){
         when(tokens.verify("jwt")).thenReturn(Optional.of(user));

@@ -96,7 +96,18 @@
         </ul>
       </header>
       @if (store.layout(); as layout) {
+        <div class="map-panel__action">
+          <button #expandButton type="button" class="expand-map" data-testid="expand-map" (click)="expand()">
+            <svg lucideMaximize aria-hidden="true"></svg>{{ strings.availability.expandMap }}
+          </button>
+        </div>
         <mp-public-map [layout]="layout" [selectedId]="store.selectedElementId()" (selected)="selected.emit($event)" />
+        <mp-public-map-expanded
+          [layout]="layout"
+          [selectedId]="store.selectedElementId()"
+          (selected)="selected.emit($event)"
+          (closed)="restoreMapFocus()"
+        />
       } @else {
         <p class="empty">{{ strings.availability.mapMissing }}</p>
       }
