@@ -62,17 +62,18 @@ test('reserva anónima real desde la web pública y mesa reservada en la consola
   await page.getByLabel('Correo electrónico').fill(`cliente-${company.slug}@mapit.test`);
   await page.getByLabel('Prefijo de país').selectOption('+591');
   await page.getByLabel('Número de celular').fill('70012345');
+  const reservationUrl = API + scope + '/reservations';
   let savedBody = '';
-  const savedResponse = page.waitForResponse(async (response) => {
-    const isReservation =
-      response.request().method() === 'POST' &&
-      new URL(response.url()).pathname === new URL(API + scope + '/reservations').pathname;
-    if (!isReservation) return false;
-    // La SPA navega a /pago al recibir el 201; lee el body antes de que la
-    // navegación lo descarte (Protocol error: No data found...).
+  await page.route(reservationUrl, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const response = await route.fetch({ maxRedirects: 0 });
+    // Captura la respuesta real antes de que la SPA navegue al pago.
     savedBody = await response.text();
-    return true;
+    await route.fulfill({ response, body: savedBody });
   });
+  const savedResponse = page.waitForResponse(
+    (response) => response.request().method() === 'POST' && response.url() === reservationUrl,
+  );
   await page.getByRole('button', { name: 'Confirmar reserva', exact: true }).click();
   const saved = await savedResponse;
   expect(saved.status(), savedBody).toBe(201);

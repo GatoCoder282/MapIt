@@ -134,7 +134,10 @@ test('el plano público es fiel, se actualiza en vivo y conserva la selección a
   await page.route('**/assets/config.json', async (route) => {
     const response = await route.fetch();
     const config = (await response.json()) as Record<string, unknown>;
-    await route.fulfill({ response, json: { ...config, unleashProxyUrl: '' } });
+    await route.fulfill({
+      response,
+      json: { ...config, unleashProxyUrl: '', unleashClientKey: '' },
+    });
   });
   const mapResponses: string[] = [];
   page.on('response', (response) => {
