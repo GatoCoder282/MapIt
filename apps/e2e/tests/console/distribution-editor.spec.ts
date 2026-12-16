@@ -51,6 +51,7 @@ test('editar la distribución, proteger las salidas y recuperar el plano guardad
     ),
   );
   const customer = await create('/people', { fullName: 'Cliente de distribución' });
+  // El restaurante reserva dentro del mismo día local, incluso si el test corre cerca de medianoche.
   const reservationStart = new Date();
   reservationStart.setUTCDate(reservationStart.getUTCDate() + 1);
   reservationStart.setUTCHours(18, 0, 0, 0);
@@ -64,7 +65,7 @@ test('editar la distribución, proteger las salidas y recuperar el plano guardad
     ({ session, tenantSlug, selectionKey, establishmentId, origin }) => {
       if (location.origin !== origin) return;
       sessionStorage.setItem('mapit.auth.session', JSON.stringify({ ...session, tenantSlug }));
-      localStorage.setItem(selectionKey, establishmentId);
+      if (!localStorage.getItem(selectionKey)) localStorage.setItem(selectionKey, establishmentId);
     },
     {
       session,
@@ -119,6 +120,9 @@ test('editar la distribución, proteger las salidas y recuperar el plano guardad
     await row.click();
   };
   const x = page.getByTestId('map-element-x');
+  const width = page.getByRole('spinbutton', { name: 'Ancho', exact: true });
+  const height = page.getByRole('spinbutton', { name: 'Alto', exact: true });
+  const rotation = page.getByRole('spinbutton', { name: 'Rotación', exact: true });
   type Appearance = {
     room?: { floorPattern?: string };
     elements: Record<
@@ -165,6 +169,9 @@ test('editar la distribución, proteger las salidas y recuperar el plano guardad
       (await response.json()) as Array<{
         id: string;
         x: number;
+        width: number;
+        height: number;
+        rotation: number;
         state: string;
         capacity: number;
         updatedAt: string;
@@ -192,11 +199,16 @@ test('editar la distribución, proteger las salidas y recuperar el plano guardad
   await expect(save).toHaveCount(0);
   await page.getByRole('button', { name: 'Ajustar a pantalla', exact: true }).click();
   await expect(save).toHaveCount(0);
-  await x.fill('115');
-  await x.blur();
-  await save.click();
-  await expect(save).toHaveCount(0);
-  expect((await persistedTable()).x).toBe(115);
+  await test.step('MAP-325: mover, redimensionar y rotar desde propiedades', async () => {
+    await x.fill('115');
+    await width.fill('130');
+    await height.fill('120');
+    await rotation.fill('15');
+    await rotation.blur();
+    await save.click();
+    await expect(save).toHaveCount(0);
+    expect(await persistedTable()).toMatchObject({ x: 115, width: 130, height: 120, rotation: 15 });
+  });
   await x.fill('120');
   await x.blur();
   await page.getByTestId('element-metadata-capacity').fill('6');
@@ -297,6 +309,15 @@ test('editar la distribución, proteger las salidas y recuperar el plano guardad
   await clearLocalStyles();
   await page.reload();
   await selectTable();
+  await expect(width).toHaveValue('130');
+  await expect(height).toHaveValue('120');
+  await expect(rotation).toHaveValue('15');
+  if (screenshotDir) {
+    await page.screenshot({
+      path: join(screenshotDir, 'editor-geometria-recargada.png'),
+      animations: 'disabled',
+    });
+  }
   await page.getByTestId('map-style-tab').click();
   await expect(
     page
@@ -538,12 +559,14 @@ test('editar la distribución, proteger las salidas y recuperar el plano guardad
     slug: 'sede-sin-distribucion',
     type: 'RESTAURANT',
   });
-  await page.addInitScript(({ key, value }) => localStorage.setItem(key, value), {
+  await page.evaluate(({ key, value }) => localStorage.setItem(key, value), {
     key: `mapit.establishment.${company.tenantId}.${company.userId}`,
     value: emptyVenue,
   });
   await page.goto('/spaces/editor');
-  await expect(page.getByText('Sede sin distribución', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Sede sin distribución', { exact: true }).first()).toBeVisible({
+    timeout: 20_000,
+  });
   await expect(page.getByTestId('map-save')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Estructura del espacio', exact: true })).toHaveCount(
     0,
