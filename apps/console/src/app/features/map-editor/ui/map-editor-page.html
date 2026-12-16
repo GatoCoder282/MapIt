@@ -112,9 +112,21 @@
       }
     </div>
   }
-  <div class="editor-main" [class.preview]="preview()" [class.style-open]="propertiesTab() === 'style' && !preview()">
+  <div
+    class="editor-main"
+    [class.preview]="preview()"
+    [class.style-open]="propertiesTab() === 'style' && !preview()"
+    [class.structure-collapsed]="!structureVisible()"
+    [class.properties-collapsed]="!propertiesOpen()"
+  >
     @if (!preview()) {
-      <div class="structure" [class.library-open]="panel() === 'elements'">
+      <div
+        id="map-structure-panel"
+        class="structure"
+        [class.library-open]="panel() === 'elements'"
+        [class.is-collapsed]="!structureVisible()"
+        [attr.inert]="structureVisible() ? null : ''"
+      >
         @if (panel() === 'structure') {
           <mapit-establishment-structure
             [embedded]="true"
@@ -165,12 +177,27 @@
     }
     <section class="map-area" [class.without-floor]="!selectedFloor()" [attr.aria-label]="strings.workspace.plan">
       <div class="toolbar" role="group" [attr.aria-label]="strings.workspace.tools">
+        @if (!preview() && selectedFloor()) {
+          <button
+            type="button"
+            class="tool panel-toggle-btn"
+            data-testid="map-toggle-structure"
+            [class.active]="structureVisible()"
+            [attr.aria-expanded]="structureVisible()"
+            aria-controls="map-structure-panel"
+            [attr.aria-label]="strings.workspace.toggleStructurePanel"
+            [attr.title]="strings.workspace.toggleStructurePanel"
+            (click)="toggleStructurePanel()"
+          >
+            <svg lucidePanelLeft aria-hidden="true"></svg>
+          </button>
+        }
         <div class="switcher">
           <button
             type="button"
-            [class.active]="panel() === 'structure'"
-            [attr.aria-pressed]="panel() === 'structure'"
-            (click)="panel.set('structure')"
+            [class.active]="panel() === 'structure' && structureVisible()"
+            [attr.aria-pressed]="panel() === 'structure' && structureVisible()"
+            (click)="openStructure()"
           >
             <svg lucideLayers aria-hidden="true"></svg>{{ strings.workspace.structureTab }}
           </button>
@@ -178,8 +205,8 @@
             type="button"
             data-testid="map-elements-tab"
             [disabled]="locked() || !!zoneId()"
-            [class.active]="panel() === 'elements'"
-            [attr.aria-pressed]="panel() === 'elements'"
+            [class.active]="panel() === 'elements' && structureVisible()"
+            [attr.aria-pressed]="panel() === 'elements' && structureVisible()"
             (click)="focusLibrary()"
           >
             <svg lucidePlus aria-hidden="true"></svg>{{ strings.workspace.add }}
@@ -264,6 +291,21 @@
             ><svg lucideGrid2x2 aria-hidden="true"></svg>{{ strings.workspace.grid
             }}<input type="checkbox" [checked]="grid()" (change)="grid.set(!grid())"
           /></label>
+          @if (selectedFloor()) {
+            <button
+              type="button"
+              class="tool panel-toggle-btn"
+              data-testid="map-toggle-properties"
+              [class.active]="propertiesOpen()"
+              [attr.aria-expanded]="propertiesOpen()"
+              aria-controls="map-properties-panel"
+              [attr.aria-label]="strings.workspace.togglePropertiesPanel"
+              [attr.title]="strings.workspace.togglePropertiesPanel"
+              (click)="togglePropertiesPanel()"
+            >
+              <svg lucidePanelRight aria-hidden="true"></svg>
+            </button>
+          }
         }
       </div>
       <div class="canvas-container" [attr.aria-busy]="store.loading()">
@@ -282,10 +324,13 @@
     </section>
     @if (!preview() && selectedFloor()) {
       <details
+        id="map-properties-panel"
         class="panel properties"
         [class.style-panel]="propertiesTab() === 'style'"
         [class.plan-properties]="!store.selectedElement() && propertiesTab() === 'details'"
-        open
+        [class.is-collapsed]="!propertiesOpen()"
+        [open]="propertiesOpen()"
+        (toggle)="onPropertiesToggle($event)"
       >
         <summary [attr.aria-label]="propertiesTab() === 'style' ? strings.style.styleProperties : null">
           @if (propertiesTab() === 'style' && store.selectedElement(); as selected) {
@@ -309,8 +354,11 @@
             <span class="properties-icon">
               <svg lucideSlidersHorizontal aria-hidden="true"></svg>
             </span>
-            {{ propertiesTab() === 'style' ? strings.style.styleProperties : strings.properties }}
+            <span class="properties-title">{{
+              propertiesTab() === 'style' ? strings.style.styleProperties : strings.properties
+            }}</span>
           }
+          <svg lucideChevronDown class="summary-chevron" aria-hidden="true"></svg>
         </summary>
         @if (propertiesTab() === 'advanced' && store.selectedElement(); as selected) {
           <div class="style-selection">

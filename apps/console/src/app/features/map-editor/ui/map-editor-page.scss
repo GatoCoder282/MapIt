@@ -7,6 +7,8 @@ $muted: var(--mapit-color-text-variant);
 :host {
   display: block;
   min-width: 0;
+  container-type: inline-size;
+  container-name: editor-page;
 }
 
 .editor-page {
@@ -107,19 +109,13 @@ h1 {
 .editor-main {
   --editor-height: clamp(33rem, calc(100dvh - 12rem), 53rem);
   display: grid;
-  grid-template-columns: minmax(20rem, 1.15fr) minmax(0, 2.3fr) minmax(16rem, 1fr);
+  grid-template-columns: minmax(17rem, 19.5rem) minmax(24rem, 1fr) minmax(16rem, 19rem);
   align-items: start;
   gap: 0.875rem;
 }
 
-.editor-main.preview {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-@media (min-width: 75rem) {
-  .editor-main.style-open {
-    grid-template-columns: minmax(20rem, 1.15fr) minmax(0, 2.2fr) clamp(22.5rem, 27vw, 26.25rem);
-  }
+.editor-main.style-open {
+  grid-template-columns: minmax(16.5rem, 18.5rem) minmax(22rem, 1fr) clamp(19.5rem, 27cqi, 24.5rem);
 }
 
 .properties-tabs {
@@ -528,7 +524,7 @@ output {
 
 .canvas-container {
   position: relative;
-  min-height: 0;
+  min-height: 20rem;
   overflow: hidden;
   border-radius: 0.625rem;
   background: var(--mapit-editor-canvas);
@@ -724,56 +720,4 @@ output {
 .dialog-actions {
   justify-content: end;
   margin-block-start: 1.5rem;
-}
-
-@media (max-width: 74rem) {
-  .editor-main {
-    grid-template-columns: minmax(18rem, 1fr) minmax(0, 1.7fr);
-    gap: 0.625rem;
-  }
-
-  .panel {
-    padding: 0.625rem;
-  }
-
-  .properties {
-    grid-column: 1 / -1;
-    height: auto;
-    max-height: 32rem;
-  }
-}
-
-@media (max-width: 60rem) {
-  .properties.style-panel {
-    max-height: none;
-    overflow: visible;
-  }
-}
-
-@media (max-width: 48rem) {
-  .editor-main {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .structure,
-  .properties {
-    height: auto;
-    max-height: 29rem;
-  }
-
-  .map-area {
-    height: clamp(24rem, 60dvh, 36rem);
-  }
-
-  .editor-main.preview .map-area {
-    height: calc(100dvh - 15rem);
-  }
-
-  .header-actions {
-    width: 100%;
-  }
-
-  .header-actions .button {
-    flex: 1;
-  }
 }

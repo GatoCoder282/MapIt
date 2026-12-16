@@ -147,7 +147,10 @@ import { SpacesStore } from './spaces-store';
     }
     input[type='text'],
     input[type='number'] {
+      box-sizing: border-box;
       width: 100%;
+      min-width: 0;
+      min-height: 2.75rem;
       padding: 0.6rem 0.75rem;
       border: 1px solid var(--mapit-color-border-input);
       border-radius: var(--mapit-radius-input);
@@ -181,10 +184,15 @@ import { SpacesStore } from './spaces-store';
     }
     .form-actions {
       display: flex;
+      flex-wrap: wrap;
       gap: 0.75rem;
       margin-top: 1rem;
       padding-top: 1rem;
       border-top: 1px solid var(--mapit-color-border);
+    }
+    .form-actions button {
+      flex: 1 1 auto;
+      min-height: 2.75rem;
     }
     button {
       padding: 0.55rem 1rem;

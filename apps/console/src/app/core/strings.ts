@@ -1902,6 +1902,8 @@ const STRINGS_ES = {
         floorSetupSelect: 'Selecciona el piso para abrir su plano.',
         noSectors: 'Este piso no tiene sectores.',
         duplicate: 'Duplicar',
+        toggleStructurePanel: 'Mostrar u ocultar panel de estructura y elementos',
+        togglePropertiesPanel: 'Mostrar u ocultar panel de propiedades',
       },
       monitor: {
         quickBooking: {

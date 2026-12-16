@@ -180,10 +180,13 @@ import { SpacesStore } from './spaces-store';
       align-items: center;
     }
 
-    input[type='text'] {
+    input[type='text'],
+    input[type='number'] {
+      box-sizing: border-box;
       width: 100%;
+      min-width: 0;
+      min-height: 2.75rem;
       padding: 0.5rem 0.75rem;
-      padding-right: 60px; /* Space for char count */
       border: 1px solid var(--mapit-color-border-input);
       border-radius: var(--mapit-radius-input);
       color: var(--mapit-color-text);
@@ -195,7 +198,12 @@ import { SpacesStore } from './spaces-store';
         box-shadow 0.15s ease;
     }
 
-    input[type='text']:focus {
+    input[type='text'] {
+      padding-right: 60px; /* Space for char count */
+    }
+
+    input[type='text']:focus,
+    input[type='number']:focus {
       outline: none;
       border-color: var(--mapit-color-primary);
       box-shadow: 0 0 0 3px var(--mapit-color-focus-ring);
@@ -223,6 +231,7 @@ import { SpacesStore } from './spaces-store';
 
     .form-actions {
       display: flex;
+      flex-wrap: wrap;
       justify-content: flex-end;
       gap: 0.5rem;
       margin-top: 1rem;
@@ -233,8 +242,10 @@ import { SpacesStore } from './spaces-store';
     .btn-secondary,
     .btn-primary {
       display: inline-flex;
+      flex: 1 1 auto;
       align-items: center;
       justify-content: center;
+      min-height: 2.75rem;
       padding: 0.5rem 1rem;
       border-radius: var(--mapit-radius-input);
       font: inherit;
