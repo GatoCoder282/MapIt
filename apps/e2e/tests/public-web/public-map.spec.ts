@@ -4,9 +4,8 @@ import { companyAdminFixture } from '../console/company-admin-fixture';
 const API = process.env['API_BASE_URL'] ?? 'http://localhost:8080/api/v1';
 const SECTOR_WIDTH = 520;
 const SECTOR_HEIGHT = 360;
-// El motor encaja el plano con 52 px de margen y no supera 1.35 en modo operativo.
-const FIT_MARGIN = 52;
-const MAX_FIT = 1.35;
+// El mapa operativo usa menos margen en superficies angostas.
+const FIT = { compactWidth: 380, compactMargin: 24, defaultMargin: 52, maxScale: 1.35 };
 const SECTOR_MAP = 'Plano del sector: Salón mapa';
 const SECTOR_REGION = 'Plano del sector';
 
@@ -17,22 +16,25 @@ const FLOOR: Pixel = [0x31, 0x2e, 0x81];
 const AVAILABLE: Pixel = [0x05, 0x96, 0x69];
 const RESERVED: Pixel = [0xd9, 0x77, 0x06];
 
-const fitScale = (width: number, height: number) =>
-  Math.min((width - FIT_MARGIN) / SECTOR_WIDTH, (height - FIT_MARGIN) / SECTOR_HEIGHT, MAX_FIT);
+function fitScale(width: number, height: number): number {
+  const margin = width < FIT.compactWidth ? FIT.compactMargin : FIT.defaultMargin;
+  return Math.min((width - margin) / SECTOR_WIDTH, (height - margin) / SECTOR_HEIGHT, FIT.maxScale);
+}
 
 /** Lee píxeles del canvas de Konva a partir de coordenadas del modelo del sector. */
 async function canvasPixels(map: Locator, layer: number, points: Point[]) {
   return map.locator('canvas').evaluateAll(
-    (nodes, { layer, points, sector, margin, max }) => {
+    (nodes, { layer, points, sector, fit }) => {
       const canvas = nodes[layer] as HTMLCanvasElement | undefined;
       const context = canvas?.getContext('2d');
       const rect = canvas?.getBoundingClientRect();
       if (!canvas || !context || !rect?.width || !rect.height) return [];
       const ratio = canvas.width / rect.width;
+      const margin = rect.width < fit.compactWidth ? fit.compactMargin : fit.defaultMargin;
       const scale = Math.min(
         (rect.width - margin) / sector.width,
         (rect.height - margin) / sector.height,
-        max,
+        fit.maxScale,
       );
       const offsetX = (rect.width - sector.width * scale) / 2;
       const offsetY = (rect.height - sector.height * scale) / 2;
@@ -50,8 +52,7 @@ async function canvasPixels(map: Locator, layer: number, points: Point[]) {
       layer,
       points,
       sector: { width: SECTOR_WIDTH, height: SECTOR_HEIGHT },
-      margin: FIT_MARGIN,
-      max: MAX_FIT,
+      fit: FIT,
     },
   );
 }
