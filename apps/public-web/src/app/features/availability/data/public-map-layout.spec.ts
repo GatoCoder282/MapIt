@@ -64,6 +64,24 @@ describe('public map allowlist mapper', () => {
     expect(layout.elements[2]?.availability).toBe('RESERVED');
     expect(layout.elements[3]?.state).toBe('AVAILABLE');
   });
+  it('applies the configured sector appearance without changing the public vertical', () => {
+    const data = publicMapFixture();
+    const sector = data.floors[0]!.sectors[0]!;
+    sector.appearance = {
+      room: { floorColor: '#123456' },
+      elements: {
+        'space-a': { variant: 'oval', color: '#ff0000' },
+      },
+    };
+
+    const layout = publicMapLayout(data.floors[0]!, sector);
+
+    expect(layout.appearance?.floorColor).toBe('#123456');
+    expect(layout.elements[0]?.attributes['finishVariant']).toBe('oval');
+    expect(layout.elements[0]?.attributes['finishColor']).toBe('#ff0000');
+    expect(layout.vertical).toBeUndefined();
+  });
+
   it('resolves a descriptor by ID with real location, never a UUID label or invented capacity', () => {
     const descriptor = findPublicSpace(publicMapFixture(), 'space-a');
     expect(descriptor).toMatchObject({

@@ -1,7 +1,11 @@
 import type { EstablishmentType } from '@mapit/api-client';
-import { TYPE_DEFAULTS, type Size, type SpaceElementType } from '@mapit/map-engine';
+import {
+  TYPE_DEFAULTS,
+  type ElementFinish,
+  type Size,
+  type SpaceElementType,
+} from '@mapit/map-engine';
 import { STRINGS } from '../../../core/strings';
-import type { ElementFinish } from '../../../core/spatial-layout';
 
 export interface ElementModel {
   key: string;

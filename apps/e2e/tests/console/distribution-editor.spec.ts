@@ -54,7 +54,7 @@ test('editar la distribución, proteger las salidas y recuperar el plano guardad
   // El restaurante reserva dentro del mismo día local, incluso si el test corre cerca de medianoche.
   const reservationStart = new Date();
   reservationStart.setUTCDate(reservationStart.getUTCDate() + 1);
-  reservationStart.setUTCHours(16, 0, 0, 0);
+  reservationStart.setUTCHours(18, 0, 0, 0);
   const reservation = await create(`/establishments/${company.venueId}/reservations`, {
     personId: customer,
     spaceElementIds: [table],

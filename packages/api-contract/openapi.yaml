@@ -2897,6 +2897,89 @@ paths:
         "500":
           $ref: "#/components/responses/ServerError"
 
+  /establishments/{establishmentId}/reservations/{reservationId}:
+    parameters:
+      - name: establishmentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: reservationId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [reservations]
+      summary: Consultar detalle de una reserva del establecimiento
+      operationId: getReservationDetails
+      responses:
+        "200":
+          description: Detalle autorizado y versión actual
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ManagedReservation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [reservations]
+      summary: Editar horario, grupo y notas de una reserva interna futura
+      operationId: updateReservationDetails
+      description: Conserva cliente y mesas. Valida capacidad, vertical y solapamientos bajo bloqueo. Rechaza reservas públicas, con pago o finalizadas. Tenant y actor exclusivamente del JWT.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReservationUpdateRequest" }
+      responses:
+        "200":
+          description: Reserva actualizada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ManagedReservation" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /establishments/{establishmentId}/reservations/{reservationId}/actions:
+    parameters:
+      - name: establishmentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: reservationId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [reservations]
+      summary: Aceptar, cancelar o registrar llegada de una reserva interna
+      operationId: actOnReservation
+      description: Requiere acceso operativo al local y versión vigente. CHECK_IN exige permiso de llegada y ventana desde 30 minutos antes del inicio hasta el fin; actualiza reserva y mesas en una transacción. No permite sustituir el flujo de pagos de reservas públicas.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action, expectedUpdatedAt]
+              properties:
+                action: { type: string, enum: [CONFIRM, CANCEL, CHECK_IN] }
+                expectedUpdatedAt: { type: string, format: date-time }
+      responses:
+        "200":
+          description: Acción guardada y detalle actualizado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ManagedReservation" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /audit-logs:
     get:
       tags: [audit]
@@ -6021,7 +6104,7 @@ components:
     PublicMapSector:
       type: object
       additionalProperties: false
-      required: [id, name, width, height, x, y, rotation, elements]
+      required: [id, name, width, height, x, y, rotation, appearance, elements]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -6030,6 +6113,7 @@ components:
         x: { type: number }
         y: { type: number }
         rotation: { type: number }
+        appearance: { $ref: "#/components/schemas/SectorAppearance" }
         elements:
           type: array
           items: { $ref: "#/components/schemas/PublicMapElement" }
@@ -6466,6 +6550,28 @@ components:
           type: string
           format: uuid
           readOnly: true
+
+    ManagedReservation:
+      type: object
+      required: [reservation, updatedAt, internal, canCheckIn]
+      properties:
+        reservation: { $ref: "#/components/schemas/Reservation" }
+        updatedAt: { type: string, format: date-time }
+        internal:
+          type: boolean
+          description: Reserva creada por staff sin pago asociado; admite gestión interna según estado.
+        canCheckIn: { type: boolean }
+
+    ReservationUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedUpdatedAt, startsAt, endsAt, partySize]
+      properties:
+        expectedUpdatedAt: { type: string, format: date-time }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        partySize: { type: integer, minimum: 1 }
+        notes: { type: string, maxLength: 1000 }
 
     ReservationCreateRequest:
       type: object
