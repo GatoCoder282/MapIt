@@ -7,7 +7,7 @@ import jakarta.persistence.Converter;
 
 import org.jspecify.annotations.Nullable;
 
-import com.mapit.spaces.domain.sector.SectorAppearance;
+import com.mapit.shared.spaces.SectorAppearance;
 
 import tools.jackson.databind.ObjectMapper;
 

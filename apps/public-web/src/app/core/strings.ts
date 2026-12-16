@@ -864,8 +864,15 @@ const STRINGS_ES = {
     floor: 'Piso',
     sector: 'Sector',
     mapTitle: 'Plano del sector',
-    mapHelp:
-      'Puedes elegir en el plano o en la lista. Desplaza el plano para ver todos los espacios.',
+    expandMap: 'Ampliar mapa',
+    closeMap: 'Cerrar mapa',
+    expandedMapTitle: 'Plano ampliado',
+    mapHelp: 'Elige en el plano o en la lista. Usa los controles para acercar o mover el plano.',
+    mapTools: 'Controles del plano',
+    zoomIn: 'Acercar el plano',
+    zoomOut: 'Alejar el plano',
+    fitMap: 'Ver el plano completo',
+    panMap: 'Mover el plano',
     mapMissing: 'El plano no está disponible. Puedes elegir un espacio de la lista.',
     legend: 'La disponibilidad corresponde al horario elegido, no a la ocupación en tiempo real.',
     states: {

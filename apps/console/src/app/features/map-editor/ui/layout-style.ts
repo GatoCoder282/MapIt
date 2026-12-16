@@ -10,7 +10,14 @@ import {
   viewChild,
   type ElementRef,
 } from '@angular/core';
-import { MAP_ENGINE, type RoomAppearance, type SpaceElement } from '@mapit/map-engine';
+import {
+  MAP_ENGINE,
+  withElementFinish,
+  type ElementFinish,
+  type LayoutStyle,
+  type RoomAppearance,
+  type SpaceElement,
+} from '@mapit/map-engine';
 import {
   LucideArmchair,
   LucideCheck,
@@ -22,11 +29,6 @@ import {
   LucideSquare,
 } from '@lucide/angular';
 import { STRINGS } from '../../../core/strings';
-import {
-  withElementFinish,
-  type ElementFinish,
-  type LayoutStyle,
-} from '../../../core/spatial-layout';
 
 const presets = {
   modern: {

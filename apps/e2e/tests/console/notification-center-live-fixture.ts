@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext } from '@playwright/test';
+import { reservationWindow } from './reservation-window';
 export const api = process.env['API_BASE_URL'] ?? 'http://localhost:8080/api/v1';
 const container = process.env['MAP286_QA_CONTAINER'];
 const database = process.env['MAP286_QA_DATABASE'];
@@ -69,15 +70,14 @@ export async function fixture(request: APIRequestContext) {
   const headers = { Authorization: 'Bearer ' + auth.accessToken };
   let index = 0;
   async function reserve() {
-    const start = new Date(Date.now() + 48 * 3600000 + index++ * 7200000),
-      end = new Date(start.getTime() + 3600000);
+    const { startsAt, endsAt } = reservationWindow(60, index++ * 120);
     const r = await request.post(api + '/establishments/' + venue + '/reservations', {
       headers,
       data: {
         personId: person,
         spaceElementIds: [element],
-        startsAt: start.toISOString(),
-        endsAt: end.toISOString(),
+        startsAt,
+        endsAt,
       },
     });
     expect(r.status()).toBe(201);

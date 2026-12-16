@@ -10,10 +10,10 @@ test('Mapa conserva la selección entre pestañas y actualiza el estado en vivo'
   baseURL,
 }) => {
   test.setTimeout(90_000);
-  // Keep the upcoming reservation away from midnight in the establishment's timezone.
-  const offset = new Date().getUTCHours() - 12;
-  const timezone = offset === 0 ? 'Etc/GMT' : `Etc/GMT${offset > 0 ? '+' : ''}${offset}`;
-  const company = await companyAdminFixture(request, 'RESTAURANT', timezone);
+  // NIGHTCLUB permite cruzar medianoche: la reserva debe empezar dentro de la
+  // ventana de incidencias (45 min), imposible de garantizar con RESTAURANT
+  // cuando el test corre cerca de la medianoche local.
+  const company = await companyAdminFixture(request, 'NIGHTCLUB');
   const login = await request.post(API + '/auth/global-login', {
     data: { email: company.email, password: company.password },
   });

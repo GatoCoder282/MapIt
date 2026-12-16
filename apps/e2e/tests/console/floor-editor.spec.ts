@@ -187,9 +187,17 @@ test.describe('Consola — editor de plantas (HU-4.01)', () => {
     const menu = page.getByRole('button', { name: 'Abrir navegación' });
     const monitorPath = `/map?floorId=${floorId}&sectorId=${sectorId}`;
     await page.goto(monitorPath);
+    await expect(page.getByTestId('monitor-count-AVAILABLE')).toHaveText('1');
     const edit = page.getByRole('link', { name: 'Editar distribución' });
     await expect(edit).toHaveAttribute('href', new RegExp('/spaces/editor/' + sectorId));
-    await edit.click();
+    const elementsLoaded = () =>
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === 'GET' &&
+          new URL(response.url()).pathname.endsWith(`/sectors/${sectorId}/elements`),
+      );
+    const [loaded] = await Promise.all([elementsLoaded(), edit.click()]);
+    expect(loaded.ok()).toBe(true);
     await expect(page).toHaveURL(new RegExp('/spaces/editor/' + sectorId));
     await page.getByTestId('map-elements-tab').click();
     await expect(page.getByTestId('map-element-row').first()).toBeVisible({
@@ -211,7 +219,8 @@ test.describe('Consola — editor de plantas (HU-4.01)', () => {
       page.getByTestId('map-save').click(),
     ]);
     expect(savedSector.status()).toBe(200);
-    await page.reload();
+    const [reloaded] = await Promise.all([elementsLoaded(), page.reload()]);
+    expect(reloaded.ok()).toBe(true);
     await page.getByTestId('map-elements-tab').click();
     await page.getByTestId('map-element-row').first().click();
     await expect(x).toHaveValue('70');
