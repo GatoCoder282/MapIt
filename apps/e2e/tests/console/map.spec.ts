@@ -10,17 +10,10 @@ test('Mapa conserva la selección entre pestañas y actualiza el estado en vivo'
   baseURL,
 }) => {
   test.setTimeout(90_000);
-  const start = Date.now() + 18 * 60_000;
-  const end = start + 90 * 60_000;
-  const sameDayIn = (tz: string) => {
-    const fmt = new Intl.DateTimeFormat('sv-SE', { timeZone: tz });
-    return fmt.format(new Date(start)) === fmt.format(new Date(end));
-  };
-  const company = await companyAdminFixture(
-    request,
-    'RESTAURANT',
-    sameDayIn('America/La_Paz') ? 'America/La_Paz' : 'Asia/Tokyo',
-  );
+  // NIGHTCLUB permite cruzar medianoche: la reserva debe empezar dentro de la
+  // ventana de incidencias (45 min), imposible de garantizar con RESTAURANT
+  // cuando el test corre cerca de la medianoche local.
+  const company = await companyAdminFixture(request, 'NIGHTCLUB');
   const login = await request.post(API + '/auth/global-login', {
     data: { email: company.email, password: company.password },
   });
@@ -96,11 +89,12 @@ test('Mapa conserva la selección entre pestañas y actualiza el estado en vivo'
     height: 112,
   });
   const person = await create('/people', { fullName: 'María Gómez' });
+  const start = Date.now() + 18 * 60_000;
   await create(`/establishments/${company.venueId}/reservations`, {
     personId: person,
     partySize: 2,
     startsAt: new Date(start).toISOString(),
-    endsAt: new Date(end).toISOString(),
+    endsAt: new Date(start + 90 * 60_000).toISOString(),
     spaceElementIds: [table],
   });
   const statePath = `${API}${elementPath}/${table}/state`;

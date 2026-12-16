@@ -2,6 +2,28 @@ import { expect, test } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
+// El mapa público encaja el sector con el modo operativo del motor: 52 px de
+// margen y zoom máximo 1.35. El clic del E2E debe replicar esa cámara.
+const FIT_MARGIN = 52;
+const MAX_FIT = 1.35;
+const SECTOR = { width: 500, height: 320 };
+
+function mapPoint(
+  box: { width: number; height: number },
+  x: number,
+  y: number,
+): { x: number; y: number } {
+  const scale = Math.min(
+    (box.width - FIT_MARGIN) / SECTOR.width,
+    (box.height - FIT_MARGIN) / SECTOR.height,
+    MAX_FIT,
+  );
+  return {
+    x: (box.width - SECTOR.width * scale) / 2 + x * scale,
+    y: (box.height - SECTOR.height * scale) / 2 + y * scale,
+  };
+}
+
 // Synthetic layout/selection coverage; real inventory and payment live in payment-live.
 test('exige fecha y ambas horas antes de consultar el plano público', async ({ page }) => {
   await page.route('**/public/tenants/demo/establishments/la-bahia', (route) =>
@@ -174,9 +196,10 @@ test('elige fecha y horario, selecciona en el mapa y continúa sin sesión de st
   if (testInfo.project.name.includes('mobile')) {
     await page.getByTestId('space-table-3').click();
   } else {
-    await page
-      .getByRole('img', { name: 'Plano del sector: Salón', exact: true })
-      .click({ position: { x: 395, y: 80 } });
+    const map = page.getByRole('img', { name: 'Plano del sector: Salón', exact: true });
+    const box = (await map.boundingBox())!;
+    // Mesa 3 del fixture: x 360 + 75/2, y 45 + 70/2.
+    await map.click({ position: mapPoint(box, 397.5, 80) });
   }
   await expect(page).toHaveURL(/\/elegir-espacio\/availability-design\/venue\?/);
   await expect(page.getByRole('heading', { name: 'Elegí tu espacio', exact: true })).toBeVisible();

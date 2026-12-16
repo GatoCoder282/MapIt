@@ -144,7 +144,7 @@ public class JdbcReservationRepository implements ReservationRepository {
         parameters);
   }
 
-  private static Reservation map(ResultSet result, int rowNumber) throws SQLException {
+  static Reservation map(ResultSet result, int rowNumber) throws SQLException {
     return new Reservation(
         ReservationId.of(result.getObject("id", UUID.class)),
         TenantId.of(result.getString("tenant_id")),

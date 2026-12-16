@@ -9,6 +9,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -21,6 +22,7 @@ import com.mapit.reservations.domain.availability.PublicAvailabilityMap;
 import com.mapit.reservations.domain.availability.PublicAvailabilityMapRepository;
 import com.mapit.reservations.domain.reservation.PublicReservationTimeRange;
 import com.mapit.reservations.domain.reservation.ReservationResource;
+import com.mapit.shared.spaces.SectorAppearance;
 import com.mapit.shared.spaces.SpaceDisplayName;
 import com.mapit.shared.tenant.TenantId;
 import com.mapit.shared.tenant.TenantScope;
@@ -29,19 +31,26 @@ import com.mapit.shared.vertical.VerticalCatalog;
 import com.mapit.shared.vertical.VerticalGate;
 import com.mapit.shared.vertical.VerticalProfile;
 
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+
 @Repository
 public class JdbcPublicAvailabilityMapRepository implements PublicAvailabilityMapRepository {
   private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
 
+  private static final TypeReference<Map<String, Object>> APPEARANCE_TYPE = new TypeReference<>() {};
+
   private final JdbcTemplate jdbc;
   private final Clock clock;
   private final VerticalGate verticalGate;
+  private final ObjectMapper objectMapper;
 
   public JdbcPublicAvailabilityMapRepository(
-      JdbcTemplate jdbc, Clock clock, VerticalGate verticalGate) {
+      JdbcTemplate jdbc, Clock clock, VerticalGate verticalGate, ObjectMapper objectMapper) {
     this.jdbc = jdbc;
     this.clock = clock;
     this.verticalGate = verticalGate;
+    this.objectMapper = objectMapper;
   }
 
   @Override
@@ -109,7 +118,7 @@ public class JdbcPublicAvailabilityMapRepository implements PublicAvailabilityMa
               UUID floor = f.getObject("id", UUID.class);
               var sectors =
                   jdbc.query(
-                      "select id,name,width,height,x,y,rotation from sector where tenant_id=? and floor_id=? and deleted_at is null order by name,id",
+                      "select id,name,width,height,x,y,rotation,appearance::text as appearance from sector where tenant_id=? and floor_id=? and deleted_at is null order by name,id",
                       (s, m) -> {
                         UUID sector = s.getObject("id", UUID.class);
                         var elements =
@@ -163,6 +172,7 @@ public class JdbcPublicAvailabilityMapRepository implements PublicAvailabilityMa
                             s.getDouble("x"),
                             s.getDouble("y"),
                             s.getDouble("rotation"),
+                            appearance(s.getString("appearance")),
                             elements);
                       },
                       tenant,
@@ -221,6 +231,19 @@ public class JdbcPublicAvailabilityMapRepository implements PublicAvailabilityMa
 
   private static @Nullable String hhmm(@Nullable LocalTime time) {
     return time == null ? null : time.format(TIME_FORMAT);
+  }
+
+  /**
+   * Relee la apariencia guardada y la revalida: el jsonb es de libre escritura en la BD y el
+   * endpoint es anónimo, así que solo se expone lo que {@link SectorAppearance} admite.
+   */
+  private @Nullable Map<String, Object> appearance(String raw) {
+    if (raw == null || raw.isBlank()) return null;
+    try {
+      return SectorAppearance.normalize(objectMapper.readValue(raw, APPEARANCE_TYPE));
+    } catch (RuntimeException exception) {
+      throw new IllegalStateException("No se pudo leer la apariencia del sector", exception);
+    }
   }
 
   private record Venue(UUID id, String name, String timezone, String type) {}

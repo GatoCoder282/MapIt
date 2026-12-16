@@ -22,6 +22,8 @@ import com.mapit.config.RealtimeStompInterceptor;
 import com.mapit.identity.domain.AccessTokenVerifier;
 import com.mapit.identity.domain.AuthenticatedPrincipal;
 import com.mapit.identity.domain.UserRole;
+import com.mapit.reservations.application.reservation.PublicReservationAccessService;
+import com.mapit.reservations.domain.booking.ReservationAccessRepository;
 import com.mapit.shared.flags.FeatureFlag;
 import com.mapit.shared.flags.FeatureFlagPort;
 import com.mapit.shared.realtime.RealtimeRoomAccessPort;
@@ -44,6 +46,7 @@ class RealtimeStompInterceptorTest {
   private final AccessTokenVerifier tokens = mock(AccessTokenVerifier.class);
   private final RealtimeRoomAccessPort rooms = mock(RealtimeRoomAccessPort.class);
   private final FeatureFlagPort flags = mock(FeatureFlagPort.class);
+  private final PublicReservationAccessService reservations = mock(PublicReservationAccessService.class);
   private final MessageChannel channel = mock(MessageChannel.class);
   private RealtimeStompInterceptor interceptor;
 
@@ -58,7 +61,7 @@ class RealtimeStompInterceptorTest {
             ESTABLISHMENT,
             Optional.empty()))
         .thenReturn(true);
-    interceptor = new RealtimeStompInterceptor(tokens, signed -> Optional.of(signed), rooms, flags);
+    interceptor = new RealtimeStompInterceptor(tokens, signed -> Optional.of(signed), rooms, flags, reservations);
   }
 
   @Test
@@ -114,6 +117,53 @@ class RealtimeStompInterceptorTest {
   }
 
   @Test
+  void conecta_anonimo_y_solo_suscribe_al_establecimiento_resuelto() {
+    UUID other = UUID.randomUUID();
+    when(reservations.publicEstablishment("tenant-a", "venue-a"))
+        .thenReturn(new ReservationAccessRepository.PublicVenue(
+            ESTABLISHMENT,
+            "Local",
+            "RESTAURANT",
+            null,
+            "tenant-a",
+            "venue-a",
+            "America/La_Paz",
+            "Empresa"));
+
+    StompHeaderAccessor connect = StompHeaderAccessor.create(StompCommand.CONNECT);
+    connect.setSessionId("public-availability-session");
+    connect.addNativeHeader("tenantSlug", "tenant-a");
+    connect.addNativeHeader("establishmentSlug", "venue-a");
+    Message<?> authenticated = interceptor.preSend(message(connect), channel);
+    var principal = StompHeaderAccessor.wrap(authenticated).getUser();
+
+    StompHeaderAccessor own = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+    own.setUser(principal);
+    own.setDestination("/topic/establishments/" + ESTABLISHMENT + "/availability");
+    interceptor.preSend(message(own), channel);
+
+    StompHeaderAccessor foreign = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+    foreign.setUser(principal);
+    foreign.setDestination("/topic/establishments/" + other + "/availability");
+    assertThatThrownBy(() -> interceptor.preSend(message(foreign), channel))
+        .isInstanceOf(MessagingException.class);
+  }
+
+  @Test
+  void rechaza_conexion_anonima_si_el_establecimiento_no_existe() {
+    when(reservations.publicEstablishment("tenant-a", "missing"))
+        .thenThrow(new PublicReservationAccessService.NotFound());
+
+    StompHeaderAccessor connect = StompHeaderAccessor.create(StompCommand.CONNECT);
+    connect.setSessionId("public-availability-session");
+    connect.addNativeHeader("tenantSlug", "tenant-a");
+    connect.addNativeHeader("establishmentSlug", "missing");
+
+    assertThatThrownBy(() -> interceptor.preSend(message(connect), channel))
+        .isInstanceOf(MessagingException.class);
+  }
+
+  @Test
   void rechaza_publicacion_desde_el_cliente() {
     assertThatThrownBy(() -> interceptor.preSend(message(StompCommand.SEND, "/topic/x", null, null), channel))
         .isInstanceOf(MessagingException.class);
@@ -123,7 +173,7 @@ class RealtimeStompInterceptorTest {
   void connect_y_subscribe_rechazan_una_identidad_que_perdio_vigencia() {
     var active = new java.util.concurrent.atomic.AtomicBoolean(true);
     var guarded = new RealtimeStompInterceptor(tokens,
-        signed -> active.get() ? Optional.of(signed) : Optional.empty(), rooms, flags);
+        signed -> active.get() ? Optional.of(signed) : Optional.empty(), rooms, flags, reservations);
     Message<?> connected = guarded.preSend(message(StompCommand.CONNECT, null, "Bearer jwt", null), channel);
     StompHeaderAccessor subscription = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
     subscription.setDestination("/topic/establishments/" + ESTABLISHMENT);

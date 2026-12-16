@@ -58,6 +58,7 @@ export function publicMapFixture(): PublicAvailabilityMap {
             x: 100,
             y: 50,
             rotation: 30,
+            appearance: null,
             elements: [
               element,
               {
@@ -81,6 +82,7 @@ export function publicMapFixture(): PublicAvailabilityMap {
             x: 0,
             y: 0,
             rotation: 0,
+            appearance: null,
             elements: [{ ...element, id: 'space-c' }],
           },
         ],

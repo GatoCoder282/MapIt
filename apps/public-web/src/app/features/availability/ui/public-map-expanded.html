@@ -1,0 +1,9 @@
+<dialog #dialog class="expanded-map" aria-labelledby="expanded-map-title" (close)="onClose()" (cancel)="close()">
+  <header class="expanded-map__header">
+    <h2 id="expanded-map-title"><svg lucideMaximize aria-hidden="true"></svg>{{ strings.expandedMapTitle }}</h2>
+    <button type="button" class="expanded-map__close" (click)="close()">
+      <svg lucideX aria-hidden="true"></svg>{{ strings.closeMap }}
+    </button>
+  </header>
+  <mp-public-map [layout]="layout()" [selectedId]="selectedId()" (selected)="selected.emit($event)" />
+</dialog>

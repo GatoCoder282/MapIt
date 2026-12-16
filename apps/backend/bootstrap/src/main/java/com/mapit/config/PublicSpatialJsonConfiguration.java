@@ -18,6 +18,7 @@ public class PublicSpatialJsonConfiguration {
     module.setMixInAnnotation(SpaceElementResponse.class, NullableFields.class);
     module.setMixInAnnotation(PublicAvailabilityMap.class, NullableFields.class);
     module.setMixInAnnotation(PublicAvailabilityMap.VerticalInfo.class, NullableFields.class);
+    module.setMixInAnnotation(PublicAvailabilityMap.Sector.class, NullableFields.class);
     module.setMixInAnnotation(PublicAvailabilityMap.Element.class, NullableFields.class);
     module.setMixInAnnotation(com.mapit.reservations.domain.booking.ReservationAccessView.Space.class, NullableFields.class);
     return module;

@@ -3,6 +3,7 @@ package com.mapit.reservations.domain.availability;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -49,6 +50,7 @@ public record PublicAvailabilityMap(
       double x,
       double y,
       double rotation,
+      @Nullable Map<String, Object> appearance,
       List<Element> elements) {}
 
   public record Element(

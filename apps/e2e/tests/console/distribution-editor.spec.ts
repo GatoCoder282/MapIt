@@ -51,12 +51,14 @@ test('editar la distribución, proteger las salidas y recuperar el plano guardad
     ),
   );
   const customer = await create('/people', { fullName: 'Cliente de distribución' });
-  const day = new Date(Date.now() + 2 * 24 * 60 * 60_000).toISOString().slice(0, 10);
+  const reservationStart = new Date();
+  reservationStart.setUTCDate(reservationStart.getUTCDate() + 1);
+  reservationStart.setUTCHours(18, 0, 0, 0);
   const reservation = await create(`/establishments/${company.venueId}/reservations`, {
     personId: customer,
     spaceElementIds: [table],
-    startsAt: `${day}T14:00:00Z`,
-    endsAt: `${day}T15:00:00Z`,
+    startsAt: reservationStart.toISOString(),
+    endsAt: new Date(reservationStart.getTime() + 60 * 60_000).toISOString(),
   });
   await page.addInitScript(
     ({ session, tenantSlug, selectionKey, establishmentId, origin }) => {
