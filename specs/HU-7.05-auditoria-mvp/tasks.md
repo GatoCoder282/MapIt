@@ -55,3 +55,9 @@ MAP-324 figura Por hacer en Spring 6, aunque su título y descripción mencionan
 ### Estado Jira y entrega
 
 La conexión inicial no permitía consultar el Jira correcto y el endpoint directo de lectura falló; la búsqueda JQL sí funcionó después en matiasmv2005.atlassian.net. En esta ronda se crearon solo MAP-336 y MAP-337, ambos Por hacer, sin sprint ni responsable; MAP-336 se vinculó con MAP-236 y MAP-337 con MAP-236/MAP-229 mediante «relates to». No se cambiaron estados ni sprints de historias existentes. El usuario aprobó las prioridades y acotó la entrega a la documentación; la asignación de sprint de los Bugs no se realizó ni es requisito de CA-08.
+
+### MAP-337 — Espera de navegación en el smoke de pago MOCK
+
+- El smoke espera la ruta `/elegir-espacio/{tenant}/venue` después de pulsar «Volver» y antes de recargar. Conserva la comprobación del espacio elegido al volver a la reserva.
+- Pasaron el lint del archivo y `pnpm --filter @mapit/e2e typecheck`. Una comprobación local en Chromium con API simulada pasó el recorrido «Volver → recargar → continuar con el mismo espacio».
+- El smoke `payment-live` con backend real agotó 180 s antes de llegar al cambio. Se detuvo en `flow.spec.ts:177` al buscar el selector del editor `(100, 90)`, el mismo punto registrado en el PR #92. Falta validar el smoke completo y adjuntar los checks del PR cuando se publique.

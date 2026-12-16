@@ -459,6 +459,7 @@ test('QR-first → inspector → mapa por intervalo → policy ADMIN → webhook
   await expect(page.getByLabel('Nombre completo')).toHaveValue('Cliente navegador');
   await expect(page.getByLabel('Correo electrónico')).toHaveValue('guest@browser.test');
   await page.getByTestId('booking-back').click();
+  await expect(page).toHaveURL((url) => url.pathname === `/elegir-espacio/${fixture.tenant}/venue`);
   await page.reload();
   await page.getByTestId('availability-continue').click();
   await expect(page.getByTestId('booking-descriptor')).toContainText(descriptor.name);
