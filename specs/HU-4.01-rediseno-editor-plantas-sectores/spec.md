@@ -280,7 +280,7 @@ relacionales/numéricos (RF05/CU-08): jamás como imagen ni como blob de un prov
 - [x] **CA-8** — _verificado en implementación (evidencia en tasks.md)_: Dado un guardado por lotes cuya versión base quedó obsoleta por otra
       edición, cuando lo envío, entonces recibo 409 con la lista de recursos en conflicto y la
       vista ofrece recargar sin perder mi trabajo en curso.
-- [ ] **CA-9:** Dado un elemento con reserva activa, cuando muevo/roto ese elemento en el
+- [x] **CA-9** — _verificado en implementación (evidencia en tasks.md)_: Dado un elemento con reserva activa, cuando muevo/roto ese elemento en el
       editor y guardo, entonces la reserva sigue anclada al mismo `space_element.id`
       (verificable en integración: la fila de `reservation_space_element` no cambia).
 - [ ] **CA-10:** Dado el editor, cuando cambio la geometría de un elemento, entonces

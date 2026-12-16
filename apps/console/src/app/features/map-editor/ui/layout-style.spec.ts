@@ -1,7 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { MAP_ENGINE, type SpaceElement } from '@mapit/map-engine';
+import { MAP_ENGINE, type LayoutStyle, type SpaceElement } from '@mapit/map-engine';
 import { LayoutStyleComponent } from './layout-style';
-import type { LayoutStyle } from '../../../core/spatial-layout';
 
 it('merges consecutive label changes before the parent input is rendered again', () => {
   TestBed.configureTestingModule({

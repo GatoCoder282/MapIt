@@ -8,14 +8,18 @@ import { AvailabilityApi } from '../data/availability-api';
 import { findPublicSpace, matchesPublicMap, validPublicInterval } from '../../../core/public-space';
 import { STRINGS } from '../../../core/strings';
 import { publicMapLayout } from '../data/public-map-layout';
+import { PublicAvailabilityRealtime } from '../data/public-availability-realtime';
 
 export type AvailabilityStatus = 'idle' | 'loading' | 'loaded' | 'error';
 @Injectable()
 export class AvailabilityStore {
   private readonly api = inject(AvailabilityApi);
+  private readonly realtime = inject(PublicAvailabilityRealtime);
   private readonly destroyRef = inject(DestroyRef);
   private readonly cancel = new Subject<void>();
   private version = 0;
+  private refreshVersion = 0;
+  private stopRealtime: (() => void) | null = null;
   private scope = { tenantSlug: '', establishmentSlug: '' };
   private venueRequest: Promise<void> | null = null;
   private routeKey = '';
@@ -128,6 +132,8 @@ export class AvailabilityStore {
   constructor() {
     this.destroyRef.onDestroy(() => {
       this.version++;
+      this.refreshVersion++;
+      this.stopWatching();
       this.cancel.next();
       this.cancel.complete();
     });
@@ -155,6 +161,7 @@ export class AvailabilityStore {
     )
       return;
     if (!sameVenue) {
+      this.stopWatching();
       this.scope = { tenantSlug, establishmentSlug };
       this.venueRequest = null;
       this.venue.set(null);
@@ -269,11 +276,8 @@ export class AvailabilityStore {
       if (version !== this.version) return;
       if (!matchesPublicMap(data, tenantSlug, establishmentSlug, date, start, end))
         throw new Error('scope-mismatch');
-      this.response.set(data);
-      this.floorId.set(data.floors[0]?.id ?? '');
-      this.sectorId.set(data.floors[0]?.sectors[0]?.id ?? '');
-      this.status.set('loaded');
-      if (selectedId) this.restoreSelection(selectedId);
+      this.applyResponse(data, selectedId, false);
+      this.startWatching(data.establishmentId);
     } catch (error) {
       if (version !== this.version) return;
       this.status.set('error');
@@ -284,6 +288,75 @@ export class AvailabilityStore {
       );
     }
   }
+  async refreshAvailability(): Promise<void> {
+    const current = this.response();
+    if (!current) return;
+    const scope = this.scope;
+    const date = this.date(),
+      start = this.startTime(),
+      end = this.requestedEndTime();
+    if (!validPublicInterval(date, start, end, this.arrivalOnly())) return;
+    const version = this.version;
+    const request = ++this.refreshVersion;
+    try {
+      const data = await firstValueFrom(
+        this.api
+          .map(scope.tenantSlug, scope.establishmentSlug, date, start, end)
+          .pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroyRef)),
+      );
+      if (
+        request !== this.refreshVersion ||
+        version !== this.version ||
+        scope !== this.scope ||
+        current !== this.response() ||
+        !matchesPublicMap(data, scope.tenantSlug, scope.establishmentSlug, date, start, end)
+      )
+        return;
+      this.applyResponse(data, this.selectedElementId(), true);
+    } catch {
+      /* La respuesta HTTP vigente sigue siendo válida si falla una invalidación puntual. */
+    }
+  }
+
+  private applyResponse(
+    data: PublicAvailabilityMap,
+    selectedId: string | null,
+    preserveView: boolean,
+  ): void {
+    this.response.set(data);
+    if (
+      !preserveView ||
+      !this.floorId() ||
+      !this.floors().some((item) => item.id === this.floorId())
+    )
+      this.floorId.set(data.floors[0]?.id ?? '');
+    if (
+      !preserveView ||
+      !this.sectorId() ||
+      !this.floor()?.sectors.some((item) => item.id === this.sectorId())
+    )
+      this.sectorId.set(this.floor()?.sectors[0]?.id ?? '');
+    this.status.set('loaded');
+    if (selectedId) this.restoreSelection(selectedId);
+  }
+
+  private startWatching(establishmentId: string): void {
+    this.stopWatching();
+    this.stopRealtime = this.realtime.watch(
+      {
+        tenantSlug: this.scope.tenantSlug,
+        establishmentSlug: this.scope.establishmentSlug,
+        establishmentId,
+      },
+      () => void this.refreshAvailability(),
+    );
+  }
+
+  private stopWatching(): void {
+    this.stopRealtime?.();
+    this.stopRealtime = null;
+  }
+
   restoreSelection(id: string | null): void {
     this.failure.set('');
     this.selectedElementId.set(null);

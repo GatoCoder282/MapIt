@@ -12,7 +12,12 @@ import {
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { OperationsService, SpacesService, type Floor, type Sector } from '@mapit/api-client';
 import { AuthSession } from '@mapit/auth';
-import { LAYOUT_VACIO, type ElementState } from '@mapit/map-engine';
+import {
+  LAYOUT_VACIO,
+  normalizeLayoutStyle,
+  withElementFinish,
+  type ElementState,
+} from '@mapit/map-engine';
 import { RealtimeClient } from '@mapit/realtime';
 import { auditTime, catchError, filter, finalize, map, merge, of, switchMap, timer } from 'rxjs';
 import { EstablishmentContext } from '../../../core/establishment-context';
@@ -26,11 +31,7 @@ import {
   QUICK_RESERVATION_MINUTES,
   RESERVATION_PREPARATION_MINUTES,
 } from '../../../core/operational-map-data';
-import {
-  mapApiElementToLayoutElement,
-  normalizeLayoutStyle,
-  withElementFinish,
-} from '../../../core/spatial-layout';
+import { mapApiElementToLayoutElement } from '../../../core/spatial-layout';
 
 export const MONITOR_STATES: readonly ElementState[] = [
   'AVAILABLE',
@@ -268,9 +269,7 @@ export class SpaceMonitorStore {
           .reservations()
           .filter(
             (reservation) =>
-              isBlockingReservation(reservation) &&
-              Date.parse(reservation.startsAt) <= now &&
-              now < Date.parse(reservation.endsAt),
+              isBlockingReservation(reservation) && now < Date.parse(reservation.endsAt),
           )
           .flatMap((reservation) => [...reservation.spaceElementIds]),
       );
@@ -344,7 +343,13 @@ export class SpaceMonitorStore {
       )
       .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
     const reservation = reservations[0];
-    return reservation ? { reservation, customerName: reservation.customerName } : undefined;
+    return reservation
+      ? {
+          reservation,
+          customerName: reservation.customerName,
+          upcoming: Date.parse(reservation.startsAt) > this.data.now(),
+        }
+      : undefined;
   }
   readonly error = computed(() => {
     const floors = this.floorResult();

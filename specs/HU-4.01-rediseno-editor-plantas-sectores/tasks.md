@@ -74,6 +74,16 @@
 - **Compatibilidad de constructores:** `Sector`/`Floor` viejas llamadas siguen compilando:
   los constructores existentes delegan a los nuevos con defaults (nadie tuvo que tocar
   HU-2.03/CU-05 para que esto entrara).
+- **Editor bloqueado tras un 409 por reservas activas:** ese 409 sólo lo lanza
+  `SaveSectorLayoutUseCase` cuando el payload trae la mesa en `deletedElements` (la
+  reserva sigue anclada a su `space_element.id`, RN-1). El editor quitaba la mesa del
+  lienzo al borrarla y mantenía la baja pendiente, de modo que _todo_ guardado posterior
+  repetía el mismo 409 y el editor quedaba inservible («no deja guardar»). Ahora, ante
+  ese 409, el store restituye las mesas rechazadas (con su estado del servidor y su
+  acabado) y el mensaje lo explica; el resto del borrador se conserva y se vuelve a
+  guardar. Copiar/pegar nunca copia el estado operativo: lo pegado nace DISPONIBLE
+  (RN-9). Evidencia: `map-editor-store.spec.ts` (store) y
+  `apps/e2e/tests/console/map-editor-reservations.spec.ts` (E2E con reserva real).
 
 ## Sobre el alcance real vs. el plan
 

@@ -212,6 +212,28 @@ class PublicAvailabilityIntegrationTest {
   }
 
   @Test
+  void elMapaPublicoExponeLaAparienciaConfiguradaDelSector() {
+    jdbc.update(
+        "update sector set appearance = ?::jsonb where tenant_id=? and id=?",
+        "{\"room\":{\"floorColor\":\"#c0ffee\",\"wallColor\":\"#123456\",\"floorPattern\":\"wood\"},"
+            + "\"elements\":{\"" + FREE + "\":{\"variant\":\"oval\",\"color\":\"#ff0000\"}}}",
+        TENANT,
+        SECTOR);
+
+    client()
+        .get()
+        .uri(path(TENANT, ESTABLISHMENT_SLUG) + "/map?date=2030-10-25")
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectBody()
+        .jsonPath("$.floors[0].sectors[0].appearance.room.floorColor")
+        .isEqualTo("#c0ffee")
+        .jsonPath("$.floors[0].sectors[0].appearance.elements['" + FREE + "'].variant")
+        .isEqualTo("oval");
+  }
+
+  @Test
   void restaurantArrivalChecksOverlapAndRespectsTheVerticalWindow() {
     jdbc.update("update reservation set starts_at=starts_at+interval '4 years', ends_at=ends_at+interval '4 years' where tenant_id=?", TENANT);
     String map = path(TENANT, ESTABLISHMENT_SLUG) + "/map?date=2030-10-25";

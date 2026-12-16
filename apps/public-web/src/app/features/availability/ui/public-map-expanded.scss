@@ -1,0 +1,80 @@
+:host {
+  display: contents;
+}
+
+dialog {
+  --public-map-height: min(68dvh, 46rem);
+
+  width: min(96vw, 90rem);
+  max-width: none;
+  max-height: 94dvh;
+  padding: 1rem;
+  overflow: auto;
+  border: 0;
+  border-radius: 1.5rem;
+  color: var(--mapit-color-text);
+  background: white;
+  box-shadow: 0 1.5rem 5rem rgb(10 31 74 / 0.35);
+}
+
+dialog::backdrop {
+  background: rgb(10 31 74 / 0.55);
+  backdrop-filter: blur(3px);
+}
+
+.expanded-map__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0;
+  font: 800 1.25rem/1.2 var(--mapit-font-display);
+  letter-spacing: -0.02em;
+}
+
+h2 svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--mapit-color-primary);
+}
+
+.expanded-map__close {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid #cad8f2;
+  border-radius: 0.85rem;
+  color: #24416f;
+  background: #f4f8ff;
+  font: 700 0.85rem/1 var(--mapit-font-sans);
+  cursor: pointer;
+}
+
+.expanded-map__close svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.expanded-map__close:focus-visible {
+  outline: 3px solid var(--mapit-color-primary);
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  dialog {
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
+    padding: 0.75rem;
+    border-radius: 0;
+  }
+}
