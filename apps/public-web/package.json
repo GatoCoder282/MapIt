@@ -5,7 +5,7 @@
   "description": "Vista pública: consulta de disponibilidad, reserva y pago QR para el cliente final.",
   "scripts": {
     "start": "ng serve public-web",
-    "build": "ng build public-web",
+    "build": "node ../../tools/scripts/build-frontends.mjs public-web",
     "test": "ng test public-web",
     "typecheck": "tsc -p tsconfig.app.json --noEmit"
   },

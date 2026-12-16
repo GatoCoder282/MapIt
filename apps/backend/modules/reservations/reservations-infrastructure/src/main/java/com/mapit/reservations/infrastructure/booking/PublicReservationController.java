@@ -14,6 +14,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 import org.jspecify.annotations.Nullable;
@@ -74,13 +75,15 @@ public class PublicReservationController {
                 tenantSlug,
                 establishmentSlug,
                 request.date(),
-                LocalTime.parse(request.startTime(), TIME_FORMAT),
+                request.endDate(),
+                request.startTime() == null ? null : LocalTime.parse(request.startTime(), TIME_FORMAT),
                 request.endTime() == null ? null : LocalTime.parse(request.endTime(), TIME_FORMAT),
                 request.spaceElementIds(),
                 new CreatePublicReservation.Customer(
                     request.customer().fullName(),
                     request.customer().email(),
-                    request.customer().phone())));
+                    request.customer().phone()),
+                request.partySize()));
     return PublicReservationResponse.from(result);
   }
 
@@ -135,8 +138,10 @@ public class PublicReservationController {
 
   public record PublicReservationCreateRequest(
       @NotNull @DateTimeFormat(iso = ISO.DATE) LocalDate date,
-      @NotNull @Pattern(regexp = TIME_REGEX) String startTime,
+      @Nullable @DateTimeFormat(iso = ISO.DATE) LocalDate endDate,
+      @Nullable @Pattern(regexp = TIME_REGEX) String startTime,
       @Nullable @Pattern(regexp = TIME_REGEX) String endTime,
+      @Nullable @Positive Integer partySize,
       @NotEmpty @Size(max = MAX_ELEMENTS_PER_RESERVATION) List<@NotNull UUID> spaceElementIds,
       @Valid @NotNull PublicCustomerRequest customer) {}
 
@@ -150,6 +155,7 @@ public class PublicReservationController {
       UUID establishmentId,
       List<UUID> spaceElementIds,
       LocalDate date,
+      LocalDate endDate,
       String startTime,
       String endTime,
       java.time.Instant startsAt,
@@ -167,6 +173,7 @@ public class PublicReservationController {
           reservation.establishmentId(),
           List.copyOf(reservation.spaceElementIds()),
           result.date(),
+          result.endDate(),
           result.startTime().format(TIME_FORMAT),
           result.endTime().format(TIME_FORMAT),
           reservation.timeRange().startsAt(),

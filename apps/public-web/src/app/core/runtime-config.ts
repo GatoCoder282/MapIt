@@ -1,49 +1,47 @@
 import { Injectable, inject, provideAppInitializer, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { Logger, type LogLevel } from '@mapit/logging';
-import { API_BASE_URL, CONSOLE_BASE_URL } from './config';
-
-interface PublicConfig {
-  readonly apiBaseUrl: string;
-  readonly consoleBaseUrl: string;
-  readonly unleashProxyUrl: string;
-  readonly unleashClientKey: string;
-  readonly environment: string;
-  readonly wsUrl: string;
-  readonly logLevel: LogLevel;
-  readonly paymentPreviewEnabled: boolean;
-  readonly paymentPublicOrigin: string | null;
-}
+import { Logger } from '@mapit/logging';
+import {
+  type PublicWebRuntimeSettings,
+  isLocalConfigHost,
+  localPublicConfig,
+  validatePublicConfig,
+} from '@mapit/api-client';
 
 @Injectable({ providedIn: 'root' })
 export class PublicRuntimeConfig {
   private readonly http = inject(HttpClient);
   private readonly logger = inject(Logger);
-  private readonly state = signal<PublicConfig>({
-    apiBaseUrl: API_BASE_URL,
-    consoleBaseUrl: CONSOLE_BASE_URL,
-    unleashProxyUrl: 'http://localhost:3063/proxy',
-    unleashClientKey: 'dev-proxy-key-change-me',
-    environment: 'development',
-    wsUrl: 'ws://localhost:8080/ws',
-    logLevel: 'INFO',
-    paymentPreviewEnabled: false,
-    paymentPublicOrigin: null,
-  });
+  private readonly state = signal<PublicWebRuntimeSettings>(localPublicConfig('public-web'));
   readonly config = this.state.asReadonly();
 
   async load(): Promise<void> {
+    let input: unknown;
     try {
-      const config = await firstValueFrom(
-        this.http.get<Partial<PublicConfig>>('/assets/config.json'),
+      input = await firstValueFrom(
+        this.http.get<unknown>('/assets/config.json', { transferCache: false }),
       );
-      this.state.update((current) => ({ ...current, ...config }));
-      this.logger.configure(this.config());
-    } catch {
+    } catch (error) {
+      if (!(
+        error instanceof HttpErrorResponse &&
+        error.status === 404 &&
+        isLocalConfigHost(globalThis.location?.hostname ?? '')
+      )) {
+        throw new Error('Public runtime configuration unavailable');
+      }
+      this.state.set(localPublicConfig('public-web'));
       this.logger.configure(this.config());
       this.logger.log('WARN', 'config.fallback');
+      return;
     }
+    const config = validatePublicConfig(
+      'public-web',
+      input,
+      isLocalConfigHost(globalThis.location?.hostname ?? ''),
+    );
+    this.state.set(config);
+    this.logger.configure(config);
   }
 }
 

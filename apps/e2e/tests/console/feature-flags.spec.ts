@@ -1,6 +1,13 @@
 import { expect, test } from '@playwright/test';
 
-test('el dashboard reacciona a ON/OFF y recupera el polling sin recargar', async ({ page }) => {
+test('el dashboard reacciona a ON/OFF y recupera el polling sin recargar', async ({
+  page,
+  baseURL,
+}) => {
+  const apiBaseUrl = new URL('/__flags-audit-api/api/v1', baseURL).href;
+  const wsUrl = new URL('/ws', baseURL);
+  wsUrl.protocol = wsUrl.protocol === 'https:' ? 'wss:' : 'ws:';
+  const proxyUrl = new URL('/proxy', baseURL).href;
   const userId = '94000000-0000-0000-0000-000000000001';
   const establishmentId = '94000000-0000-0000-0000-000000000002';
   const establishment = {
@@ -41,15 +48,15 @@ test('el dashboard reacciona a ON/OFF y recupera el polling sin recargar', async
   await page.route('**/assets/config.json', (route) =>
     route.fulfill({
       json: {
-        apiBaseUrl: '/__flags-audit-api',
-        wsUrl: '',
-        unleashProxyUrl: '/__flags-audit-proxy',
+        apiBaseUrl,
+        wsUrl: wsUrl.href,
+        unleashProxyUrl: proxyUrl,
         unleashClientKey: 'audit-client-key',
         environment: 'test',
       },
     }),
   );
-  await page.route('**/__flags-audit-api/**', (route) => {
+  await page.route('**/__flags-audit-api/api/v1/**', (route) => {
     const path = new URL(route.request().url()).pathname;
     const json =
       path.endsWith('/establishments') || path.endsWith('/establishments/accessible')
@@ -62,7 +69,7 @@ test('el dashboard reacciona a ON/OFF y recupera el polling sin recargar', async
           : [];
     return route.fulfill({ json });
   });
-  await page.route('**/__flags-audit-proxy**', (route) => {
+  await page.route('**/proxy**', (route) => {
     const request = route.request();
     expect(request.headers()['authorization']).toBe('audit-client-key');
     expect(request.headers()['cookie']).toBeUndefined();

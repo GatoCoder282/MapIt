@@ -24,4 +24,10 @@ public final class InvalidReservationResourceException extends RuntimeException 
     return new InvalidReservationResourceException(
         "El elemento " + elementId + " está fuera de servicio");
   }
+
+  public static InvalidReservationResourceException insufficientCapacity(
+      int requested, int available) {
+    return new InvalidReservationResourceException(
+        "La capacidad disponible (" + available + ") no cubre " + requested + " personas");
+  }
 }

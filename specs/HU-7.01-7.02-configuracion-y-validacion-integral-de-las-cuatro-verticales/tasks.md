@@ -15,13 +15,13 @@
 - [ ] Console: la biblioteca del editor filtra tipos base y plantillas por `allowedElementTypes`.
 - [ ] Tests: política (unit) y biblioteca filtrada (Vitest).
 
-## MAP-233 — Aplicar reglas de reservas por turno, evento/noche y estadía
+## MAP-233 / MAP-326 — Aplicar reglas de reservas por turno, evento/noche y estadía
 
-- [ ] Contrato: `endDate` en mapa público, petición y respuesta pública; `403` en las dos creaciones de reserva.
-- [ ] `BookingWindowPolicy` y `PublicReservationTimeRange` con `endDate` y paso nocturno.
-- [ ] `CreateReservation`: gate, ventana y reservables por vertical.
-- [ ] Mapa y lista públicos con reservables por vertical y perfil en la respuesta.
-- [ ] Tests: política por modo (unit); reglas de las cuatro verticales, 409 y 403 (IT).
+- [x] Contrato: `endDate` en mapa público, petición y respuesta pública; `vertical` en mapa público; `partySize` opcional en reserva pública; `403` (`VerticalDisabled`) en las dos creaciones de reserva; `STAGE` retirado de `PublicAvailabilityElement`.
+- [x] `BookingWindowPolicy` (Strategy por `BookingMode`) y `PublicReservationTimeRange` con `endDate`, cruce nocturno (`NIGHT`/`EVENT`) y defaults `15:00`/`12:00` (`STAY`).
+- [x] `CreateReservation` y `CreatePublicReservation`: `VerticalGate` (`403 vertical-disabled`), ventana temporal por vertical, reservables por vertical y validación de capacidad (`partySize`).
+- [x] Mapa y lista públicos (`JdbcPublicAvailabilityMapRepository`, `JdbcPublicAvailabilityRepository`) con reservables por vertical, `endDate`, `vertical` (`VerticalProfile`) y `selectable = false` cuando la vertical está deshabilitada.
+- [x] Tests: `BookingWindowPolicyTest`, `PublicReservationTimeRangeTest`, `ReservationResourceTest`, `CreateReservationTest`, `CreatePublicReservationTest` (unit); `VerticalReservationRulesIntegrationTest` + regresión de `ReservationCreationIntegrationTest`, `PublicReservationIntegrationTest`, `PublicAvailabilityIntegrationTest`, `ReservationPersistenceIsolationIntegrationTest`, `VerticalProfileIntegrationTest` y `PublicPaymentFlowIntegrationTest` (IT con Testcontainers).
 
 ## MAP-234 — Adaptar frontend a terminología y formularios de las cuatro verticales
 
@@ -213,3 +213,52 @@ Comando: node tools/scripts/gradle.mjs :bootstrap:integrationTest --tests "com.m
 - Suite E2E global: 123 aprobadas, 1 omitida, 0 fallidas (8,8 min). La única omisión es `tenant-observability` en Console tablet, declarada fuera de MAP-328; los seis casos nuevos pasaron. `pnpm be:it` terminó `BUILD SUCCESSFUL` en 26 min 50 s; JUnit registra 288 pruebas en 49 suites, 0 fallos, 0 errores y 0 omisiones. El stack E2E usó PostgreSQL 17 desechable en `localhost:55933`, sin usar la base habitual, QA ni producción.
 - CA-10 sigue aprobado por `SEAT` y conflicto `409`; CA-8 es parcial; CA-9, CA-11 y CA-14 siguen pendientes; CA-17 es parcial por hotel; CA-18 tiene evidencia local completa sobre esta base. MAP-327 ya está integrado; MAP-326, MAP-234 y MAP-248 siguen condicionando la aceptación integral. Los checks y la captura del PR se verifican después del push.
 - Antes del push, `origin/main` avanzó a `e7f629df` con cambios solo en `distribution-editor.spec.ts`, `floor-editor.spec.ts` y notas de HU-4.01. Se integró mediante merge `ed57c471`, sin conflicto y sin ampliar el diff de ocho archivos. Las dos pruebas afectadas pasaron **4/4** en Console desktop/tablet. `pnpm check` se repitió sobre esta base con código 0 e incluyó las 961 pruebas frontend, builds, contrato y backend. La rama remota MAP-328 continuaba en `54b05b12`; la suite global y `be:it` de `57e6c27` conservan validez porque este avance no cambió código de ejecución ni pruebas backend.
+
+### MAP-326 (Continuidad MAP-233) — Reglas de reservas por vertical
+
+- **Contrato OpenAPI (`packages/api-contract/openapi.yaml`):** añadidos `endDate` y `vertical`
+  (`VerticalProfile`) a `PublicAvailabilityMap`, `endDate` opcional a `findPublicAvailabilityMap`,
+  `findPublicAvailability` y `PublicReservationCreateRequest`, `endDate` a `PublicReservation`,
+  `partySize` opcional en reserva pública, `403 VerticalDisabled` en ambas creaciones de reserva y
+  retiro de `STAGE` de `PublicAvailabilityElement`. Validado con `pnpm api:lint` (0 errores) y
+  cliente TS regenerado con `pnpm api:gen`.
+- **Dominio (`reservations-domain`):** extraído `BookingWindowPolicy` (patrón Strategy por
+  `BookingMode`: `SHIFT`, `NIGHT`, `EVENT`, `STAY`) para que `CreateReservation`,
+  `PublicReservationTimeRange` y el futuro motor de horarios/cierres (`MAP-316`) compartan un
+  único punto de validación sin duplicar `ReservationService`. `PublicReservationTimeRange`
+  resuelve llegada sin fin en restaurante (90 min), cruce de medianoche en `NIGHT`/`EVENT`,
+  estadías de `STAY` con defaults `15:00`/`12:00` y rechazo de horarios inexistentes en DST.
+- **Aplicación e infraestructura (`reservations-application`, `reservations-infrastructure`,
+  `bootstrap`):**
+  - `CreateReservation` y `CreatePublicReservation` inyectan `VerticalGate` y validan la flag por
+    tenant tras resolver el establecimiento (`404` si es ajeno/inexistente, nunca `403` cruzado;
+    `403 vertical-disabled` si está apagada, antes de bloquear recursos o crear `Person`).
+  - Capacidad (`partySize`): generalizada a cualquier elemento reservable de la vertical en staff
+    (conservando el margen `QUICK_PREPARATION_MINUTES` exclusivamente para reservas rápidas de
+    staff con `created_by IS NOT NULL`) y soportada de forma opcional en reserva pública (100%
+    retrocompatible con `MAP-228`).
+  - Disponibilidad y mapa públicos filtran por `VerticalCatalog.of(vertical).isReservable(type)`,
+    marcan `selectable = false` cuando `!enabled` manteniendo `availability` fiel, y serializan
+    campos nulos obligatorios de `VerticalInfo` mediante `PublicSpatialJsonConfiguration` (sin
+    importar Jackson en dominio).
+- **Limitación explícita (D6 — Salón de eventos):** el motor y los endpoints aceptan múltiples
+  ubicaciones numeradas (`spaceElementIds`, 1..100), probado en staff; el flujo actual del portal
+  público (`MAP-228`) mantiene selección única por reserva hasta `MAP-234`/`MAP-248`.
+- **Estabilización detectada en IT existente:** `ReservationCreationIntegrationTest` usaba
+  `Instant.now() + 1h..2.5h` para reserva rápida de restaurante, lo que cruzaba la medianoche
+  local (`America/La_Paz`) al ejecutarse de noche; fijado a día siguiente 14:00 local. En
+  `PublicAvailabilityIntegrationTest`, la fixture `STARTS_AT_NEXT_DAY` en `RESTAURANT` pasó de
+  `SEAT` (no reservable en restaurante) a `SECTOR_ZONE`.
+- **Verificación ejecutada:** `pnpm api:lint`, `pnpm api:gen`, `pnpm be:test` (incluye ArchUnit),
+  `pnpm fe:test` (`console`, `public-web`, `libs`), `node tools/scripts/gradle.mjs
+:bootstrap:integrationTest --tests "com.mapit.reservations.*" --tests "com.mapit.verticals.*"
+--tests "com.mapit.payments.PublicPaymentFlowIntegrationTest"` (74/74 en verde tras corregir la
+  fixture horaria) y `pnpm check`. Evidencia visual de Checks del PR pendiente al abrir el PR en
+  GitHub.
+
+### MAP-328 — Sincronización del PR #92 con `main` (16/12/2026)
+
+- `origin/main` avanzó cuatro commits hasta `690596da`, incluidos MAP-326, la respuesta del editor y una espera de navegación del E2E de pago. Se integró mediante merge en el worktree de entrega; el checkout original y sus archivos sin seguimiento permanecieron intactos.
+- Conflictos: en `payment-live/flow.spec.ts` se conservó la espera exacta por ruta de `main`, equivalente a la aserción de MAP-328; en este `tasks.md` se conservaron completas las notas de MAP-326 y MAP-328. La plantilla del editor se combinó automáticamente, manteniendo el identificador de elemento de MAP-328 y los paneles responsivos de `main`.
+- Cliente API regenerado (218 archivos ignorados por Git), typecheck E2E aprobado y `git diff --check` limpio. El primer `pnpm check` pasó frontend (626 Console, 174 Public Web, 190 libs), builds y contrato, pero falló en dos inicializaciones de Testcontainers porque Docker estaba detenido. Tras arrancarlo, la repetición terminó con código 0, incluido backend (`BUILD SUCCESSFUL`). No se repitieron suites completas de integración ni E2E; los resultados anteriores se mantienen identificados por su base.
+- El diff frente a `main` conserva exactamente los ocho archivos de MAP-328. La verificación remota y la nueva evidencia visual corresponden al desarrollador después del push; las casillas de CI y captura del PR quedan pendientes.

@@ -929,7 +929,7 @@ class ReservationCreationIntegrationTest {
       return new FeatureFlagPort() {
         @Override
         public boolean isEnabled(FeatureFlag flag) {
-          return false;
+          return flag.valorPorDefecto();
         }
 
         @Override

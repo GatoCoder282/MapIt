@@ -192,6 +192,7 @@ type GeometryField = 'x' | 'y' | 'width' | 'height' | 'rotation';
     :host {
       display: block;
       min-width: 0;
+      container-type: inline-size;
     }
     .props-card {
       display: grid;
@@ -297,10 +298,11 @@ type GeometryField = 'x' | 'y' | 'width' | 'height' | 'rotation';
     }
     .chips {
       display: flex;
+      flex-wrap: wrap;
       gap: 0.625rem;
     }
     .chip {
-      flex: 1;
+      flex: 1 1 6.5rem;
       min-width: 0;
       display: flex;
       align-items: center;
@@ -345,6 +347,15 @@ type GeometryField = 'x' | 'y' | 'width' | 'height' | 'rotation';
     .btn-delete {
       color: var(--mapit-color-error);
       margin-top: 0.25rem;
+    }
+    @media (pointer: coarse) {
+      button,
+      .metadata-editor input {
+        min-height: 2.75rem;
+      }
+      .btn-rotate {
+        width: 2.75rem;
+      }
     }
   `,
 })

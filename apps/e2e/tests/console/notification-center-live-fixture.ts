@@ -70,7 +70,9 @@ export async function fixture(request: APIRequestContext) {
   const headers = { Authorization: 'Bearer ' + auth.accessToken };
   let index = 0;
   async function reserve() {
-    const { startsAt, endsAt } = reservationWindow(60, index++ * 120);
+    const slot = index++;
+    const offset = Math.floor(slot / 6) * 1440 + (slot % 6) * 120;
+    const { startsAt, endsAt } = reservationWindow(60, offset);
     const r = await request.post(api + '/establishments/' + venue + '/reservations', {
       headers,
       data: {

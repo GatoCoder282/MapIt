@@ -3,6 +3,7 @@ package com.mapit.reservations.infrastructure.reservation;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -25,18 +26,24 @@ public class JdbcReservationResourceRepository implements ReservationResourceRep
   }
 
   @Override
-  public boolean establishmentExists(TenantId tenantId, UUID establishmentId) {
+  public Optional<ReservationEstablishment> findEstablishment(
+      TenantId tenantId, UUID establishmentId) {
     setTenant(tenantId);
-    Integer count =
-        jdbc.queryForObject(
+    return jdbc
+        .query(
             """
-            select count(*) from establishment
+            select id, type, timezone from establishment
             where tenant_id = ? and id = ? and deleted_at is null
             """,
-            Integer.class,
+            (result, rowNumber) ->
+                new ReservationEstablishment(
+                    result.getObject("id", UUID.class),
+                    Vertical.of(result.getString("type")),
+                    result.getString("timezone")),
             tenantId.value(),
-            establishmentId);
-    return count != null && count > 0;
+            establishmentId)
+        .stream()
+        .findFirst();
   }
 
   @Override

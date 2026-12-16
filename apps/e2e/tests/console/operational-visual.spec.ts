@@ -95,6 +95,15 @@ test('operational visual captures', async ({ page, request }, testInfo) => {
     user: { id: string; tenantId: string; email: string; fullName: string; role: 'ADMIN' };
   };
   expect(realSession.accessToken).toBeTruthy();
+  const mockQrResponse = await request.get(`${apiBaseUrl}/payment-methods/mock-qr/countries`, {
+    headers: { Authorization: `Bearer ${realSession.accessToken}` },
+  });
+  expect([200, 404]).toContain(mockQrResponse.status());
+  const mockQrAvailable = mockQrResponse.status() === 200;
+  if (!mockQrAvailable) {
+    const problem = (await mockQrResponse.json()) as { type: string };
+    expect(problem.type).toMatch(/mock-qr-not-found$/);
+  }
   const baseURL = String(testInfo.project.use.baseURL ?? 'http://localhost:4200');
   const origin = new URL(baseURL).origin;
   const selectionKey = `mapit.establishment.${realSession.user.tenantId}.${realSession.user.id}`;
@@ -112,13 +121,14 @@ test('operational visual captures', async ({ page, request }, testInfo) => {
       venueId: company.venueId,
     },
   );
-  // El backend del stack Docker desactiva los endpoints del simulador.
+  // Conservar el entorno real del stack: HTTP local no es configuración de producción.
+  // Mantener apagado el preview de interfaz sin alterar los gates del backend.
   await page.route('**/assets/config.json', async (route) => {
     const response = await route.fetch();
     const config = (await response.json()) as Record<string, unknown>;
     await route.fulfill({
       response,
-      json: { ...config, environment: 'production' },
+      json: { ...config, paymentPreviewEnabled: false },
     });
   });
   // El tenant se crea con API real y ya puede tener eventos de alta/activación.
@@ -192,10 +202,21 @@ test('operational visual captures', async ({ page, request }, testInfo) => {
         await expect(page.getByRole('heading', { name: route.heading, exact: true })).toBeVisible();
         if (route.path === '/audit')
           await expect(page.getByText('Sin eventos', { exact: true })).toBeVisible();
-        if (route.path.endsWith('/payment-methods'))
-          await expect(
-            page.getByText('No hay métodos de pago configurados.', { exact: true }),
-          ).toBeVisible();
+        if (route.path.endsWith('/payment-methods')) {
+          if (mockQrAvailable) {
+            await expect(
+              page.getByText('No hay métodos de pago configurados.', { exact: true }),
+            ).toBeVisible();
+          } else {
+            await expect(
+              page
+                .getByRole('alert')
+                .getByText('La configuración QR de prueba no está habilitada en este entorno.', {
+                  exact: true,
+                }),
+            ).toBeVisible();
+          }
+        }
         if (route.path === '/check-in')
           await expect(page.getByText('Esperando comprobante', { exact: true })).toBeVisible();
       } catch (error) {

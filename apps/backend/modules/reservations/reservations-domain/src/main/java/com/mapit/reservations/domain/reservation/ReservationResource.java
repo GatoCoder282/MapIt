@@ -1,15 +1,12 @@
 package com.mapit.reservations.domain.reservation;
 
-import java.time.Duration;
 import java.time.ZoneId;
-import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 
-import com.mapit.shared.vertical.BookingMode;
 import com.mapit.shared.vertical.Vertical;
 import com.mapit.shared.vertical.VerticalCatalog;
 
@@ -44,24 +41,7 @@ public record ReservationResource(
 
   public void validateBookingRange(ReservationTimeRange range) {
     if (vertical == null) return;
-    validateBookingRange(range, vertical, ZoneId.of(Objects.requireNonNull(timezone)));
-  }
-
-  static void validateBookingRange(ReservationTimeRange range, Vertical vertical, ZoneId zone) {
-    var profile = VerticalCatalog.of(vertical);
-    var startDate = range.startsAt().atZone(zone).toLocalDate();
-    var endDate = range.endsAt().atZone(zone).toLocalDate();
-    if (profile.bookingMode() == BookingMode.STAY) {
-      long nights = ChronoUnit.DAYS.between(startDate, endDate);
-      if (nights < Objects.requireNonNull(profile.minNights())
-          || nights > Objects.requireNonNull(profile.maxNights())) {
-        throw new IllegalArgumentException("La estadía debe respetar el rango de noches de la vertical");
-      }
-    } else if (Duration.between(range.startsAt(), range.endsAt())
-        .compareTo(Objects.requireNonNull(profile.maxDuration())) > 0
-        || (!profile.allowsOvernight() && !startDate.equals(endDate))) {
-      throw new IllegalArgumentException("El horario excede la ventana de reserva de la vertical");
-    }
+    BookingWindowPolicy.validate(range, VerticalCatalog.of(vertical), ZoneId.of(Objects.requireNonNull(timezone)));
   }
 
   public boolean isActive() {
