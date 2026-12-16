@@ -40,7 +40,7 @@
     "fe:public": "ng serve public-web",
     "fe:test": "ng test console --no-watch && ng test public-web --no-watch && ng test libs --no-watch",
     "fe:test:watch": "ng test console --watch",
-    "fe:build": "ng build console && ng build public-web",
+    "fe:build": "node tools/scripts/build-frontends.mjs",
     "fe:lint": "eslint apps libs packages tools --max-warnings=0",
     "fe:typecheck": "tsc -p apps/console/tsconfig.app.json --noEmit && tsc -p apps/public-web/tsconfig.app.json --noEmit",
     "//── BASE DE DATOS ──────────────────────────────────": "",
@@ -71,7 +71,9 @@
     "//── INTERNOS ───────────────────────────────────────": "",
     "doctor": "node tools/scripts/check-env.mjs",
     "logging:smoke": "node tools/scripts/check-logging.mjs",
-    "prepare": "husky"
+    "prepare": "husky",
+    "security:config": "node tools/scripts/check-client-security.mjs --sources --repo",
+    "security:dist": "node tools/scripts/check-client-security.mjs --dist"
   },
   "devDependencies": {
     "@angular/build": "^22.0.0",

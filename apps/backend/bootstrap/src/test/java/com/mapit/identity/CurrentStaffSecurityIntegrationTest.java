@@ -113,6 +113,14 @@ class CurrentStaffSecurityIntegrationTest {
   }
 
   @Test
+  void configuracion_privada_no_es_accesible_sin_autenticacion() {
+    for (String path : java.util.List.of("/actuator/env", "/actuator/configprops",
+        "/api/v1/config/private", "/api/v1/platform/settings", "/.env", "/config.json")) {
+      http().get().uri(path).exchange().expectStatus().isUnauthorized();
+    }
+  }
+
+  @Test
   void cambio_de_password_revoca_http_y_socket_suscrito_y_exige_login_nuevo() throws Exception {
     String tenant = tenant();
     UUID admin = user(tenant, "admin@own-password.test", UserRole.ADMIN);

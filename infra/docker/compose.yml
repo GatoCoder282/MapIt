@@ -38,8 +38,8 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: unleash
-      POSTGRES_USER: unleash
-      POSTGRES_PASSWORD: unleash
+      POSTGRES_USER: ${UNLEASH_DB_USER:-unleash}
+      POSTGRES_PASSWORD: ${UNLEASH_DB_PASSWORD:-unleash}
     volumes:
       - unleash_data:/var/lib/postgresql/data
     healthcheck:
@@ -57,7 +57,7 @@ services:
       unleash-db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgres://unleash:unleash@unleash-db:5432/unleash
+      DATABASE_URL: postgres://${UNLEASH_DB_USER:-unleash}:${UNLEASH_DB_PASSWORD:-unleash}@unleash-db:5432/unleash
       DATABASE_SSL: "false"
       LOG_LEVEL: warn
       # Dos tokens DISTINTOS, con formato `<proyecto>:<entorno>.<secreto>`:
