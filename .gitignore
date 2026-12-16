@@ -15,6 +15,9 @@ build/
 out/
 *.class
 bin/
+# Salidas de Gradle en directorios de build alternativos de build-logic (se regeneran)
+.validation-build/
+.validation-domain-tests/
 
 # ── Código generado (se regenera con `pnpm api:gen`)
 packages/api-contract/generated/

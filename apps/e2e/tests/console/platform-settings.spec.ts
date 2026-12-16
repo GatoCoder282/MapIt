@@ -56,13 +56,10 @@ async function apply(page: Page, reason: string, restore = false): Promise<void>
 }
 
 test.describe('HU-7.07 — configuración de plataforma', () => {
-  test.skip(({ browserName }) => browserName !== 'chromium', 'Solo Chromium');
-
   test('flag ON: cambiar, auditar y restaurar; flag OFF: sección no habilitada', async ({
     page,
     request,
-  }, info) => {
-    test.skip(info.project.name !== 'console', 'La flag es compartida: un solo proyecto la usa');
+  }) => {
     test.setTimeout(180_000);
     await flip(request, true);
     try {

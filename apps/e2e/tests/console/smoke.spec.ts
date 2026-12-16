@@ -8,22 +8,15 @@ import { expect, test } from '@playwright/test';
  */
 test.describe('Consola — humo', () => {
   test('carga y muestra el título', async ({ page }) => {
+    const errores: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errores.push(msg.text());
+    });
     await page.goto('/');
     await expect(page).toHaveTitle(/MapIt/);
     // La raíz redirige al login: la consola exige JWT de staff.
     await expect(page).toHaveURL(/\/login/);
     await expect(page.getByRole('button', { name: /entrar|acceder|iniciar/i })).toBeVisible();
-  });
-
-  test('no hay errores de consola al arrancar', async ({ page }) => {
-    const errores: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') errores.push(msg.text());
-    });
-
-    await page.goto('/');
-    await page.waitForLoadState('networkidle');
-
     expect(errores, `Errores en consola:\n${errores.join('\n')}`).toHaveLength(0);
   });
 

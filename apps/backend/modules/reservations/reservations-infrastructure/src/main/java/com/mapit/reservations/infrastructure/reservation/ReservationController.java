@@ -151,7 +151,7 @@ public class ReservationController {
       return fromDomain(reservation, null);
     }
 
-    static ReservationResponse fromDomain(Reservation reservation, @Nullable String customerName) {
+    public static ReservationResponse fromDomain(Reservation reservation, @Nullable String customerName) {
       return new ReservationResponse(
           reservation.id().value(),
           reservation.establishmentId(),

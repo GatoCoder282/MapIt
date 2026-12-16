@@ -9,6 +9,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -35,6 +37,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.mapit.shared.flags.FeatureFlag;
 import com.mapit.shared.flags.FeatureFlagPort;
+import com.mapit.shared.realtime.PublicAvailabilityTopic;
 import com.mapit.shared.realtime.RealtimeEvent;
 import com.mapit.shared.realtime.SpaceElementState;
 import com.mapit.shared.tenant.TenantId;
@@ -83,8 +86,14 @@ class RealtimeOutboxLoggingTest {
 
   @SuppressWarnings("unchecked")
   private void pending(int attempts) throws Exception {
+    pending(attempts, "space-element.state.changed.v1");
+  }
+
+  @SuppressWarnings("unchecked")
+  private void pending(int attempts, String eventType) throws Exception {
     ResultSet rs = mock(ResultSet.class);
     when(rs.getObject("event_id", UUID.class)).thenReturn(EVENT);
+    when(rs.getString("event_type")).thenReturn(eventType);
     when(rs.getObject("establishment_id", UUID.class)).thenReturn(ESTABLISHMENT);
     when(rs.getString("payload")).thenReturn("secret-payload");
     when(rs.getInt("attempts")).thenReturn(attempts);
@@ -125,6 +134,31 @@ class RealtimeOutboxLoggingTest {
       assertThat(event.getMDCPropertyMap()).doesNotContainKey("request_id");
     }
     assertThat(MDC.getCopyOfContextMap()).isNullOrEmpty();
+  }
+
+  @Test
+  void publicaUnaInvalidadorPublicaSanitizadaParaLosEventosDeDisponibilidad() throws Exception {
+    when(jdbc.queryForList(anyString(), eq(String.class))).thenReturn(List.of("tenant-a"));
+    for (String eventType : List.of(
+        "reservation.created.v1", "reservation.updated.v1", "space-element.state.changed.v1")) {
+      pending(0, eventType);
+      dispatch();
+    }
+
+    verify(broker, times(3)).convertAndSend(
+        eq(PublicAvailabilityTopic.topic(ESTABLISHMENT)),
+        eq("{\"eventType\":\"availability.changed.v1\",\"establishmentId\":\"" + ESTABLISHMENT + "\"}"));
+    verify(broker, never()).convertAndSend(
+        eq(PublicAvailabilityTopic.topic(ESTABLISHMENT)), eq("secret-payload"));
+  }
+
+  @Test
+  void noPublicaLaInvalidadorPublicaParaEventosNoRelacionados() throws Exception {
+    pending(0, "payment.succeeded.v1");
+    dispatch();
+
+    verify(broker, never()).convertAndSend(
+        eq(PublicAvailabilityTopic.topic(ESTABLISHMENT)), anyString());
   }
 
   @Test

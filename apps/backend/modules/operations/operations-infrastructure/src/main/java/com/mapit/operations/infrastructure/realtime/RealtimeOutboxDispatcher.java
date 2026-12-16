@@ -20,6 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.mapit.shared.flags.FeatureFlag;
 import com.mapit.shared.flags.FeatureFlagPort;
+import com.mapit.shared.realtime.PublicAvailabilityTopic;
 import com.mapit.shared.realtime.RealtimeDestination;
 import com.mapit.shared.tenant.TenantId;
 import com.mapit.shared.tenant.TenantScope;
@@ -34,6 +35,8 @@ import com.mapit.shared.tenant.TenantScope;
 public final class RealtimeOutboxDispatcher {
 
   private static final Logger LOG = LoggerFactory.getLogger(RealtimeOutboxDispatcher.class);
+  private static final List<String> AVAILABILITY_EVENT_TYPES =
+      List.of("reservation.created.v1", "reservation.updated.v1", "space-element.state.changed.v1");
 
   private final JdbcTemplate jdbc;
   private final TransactionTemplate transactions;
@@ -112,7 +115,7 @@ public final class RealtimeOutboxDispatcher {
     List<OutboxRow> rows =
         jdbc.query(
             """
-            select event_id, establishment_id, sector_id, payload, attempts, reservation_id
+            select event_id, event_type, establishment_id, sector_id, payload, attempts, reservation_id
             from realtime_event_outbox
             where tenant_id = ?
               and published_at is null
@@ -125,6 +128,7 @@ public final class RealtimeOutboxDispatcher {
             (rs, rowNum) ->
                 new OutboxRow(
                     rs.getObject("event_id", UUID.class),
+                    rs.getString("event_type"),
                     rs.getObject("establishment_id", UUID.class),
                     rs.getObject("sector_id", UUID.class),
                     rs.getString("payload"),
@@ -162,6 +166,13 @@ public final class RealtimeOutboxDispatcher {
               new RealtimeDestination(row.establishmentId(), java.util.Optional.of(row.sectorId()))
                   .topic(),
               row.payload());
+        }
+        if (AVAILABILITY_EVENT_TYPES.contains(row.eventType())) {
+          broker.convertAndSend(
+              PublicAvailabilityTopic.topic(row.establishmentId()),
+              "{\"eventType\":\"availability.changed.v1\",\"establishmentId\":\""
+                  + row.establishmentId()
+                  + "\"}");
         }
         jdbc.update(
             "update realtime_event_outbox set published_at = ?, claimed_at = null, last_error = null where event_id = ? and tenant_id = ? and published_at is null",
@@ -215,5 +226,5 @@ public final class RealtimeOutboxDispatcher {
   }
 
   private record OutboxRow(
-      UUID eventId, UUID establishmentId, UUID sectorId, String payload, int attempts, UUID reservationId) {}
+      UUID eventId, String eventType, UUID establishmentId, UUID sectorId, String payload, int attempts, UUID reservationId) {}
 }
