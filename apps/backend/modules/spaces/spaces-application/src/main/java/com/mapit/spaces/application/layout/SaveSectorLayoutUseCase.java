@@ -14,6 +14,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.mapit.shared.spaces.SectorAppearance;
 import com.mapit.shared.tenant.TenantContext;
 import com.mapit.shared.tenant.TenantId;
 import com.mapit.spaces.application.sector.SectorNotFoundException;
@@ -23,7 +24,6 @@ import com.mapit.spaces.domain.layout.Geometry;
 import com.mapit.spaces.domain.layout.Placement;
 import com.mapit.spaces.domain.layout.SectorLayout;
 import com.mapit.spaces.domain.sector.Sector;
-import com.mapit.spaces.domain.sector.SectorAppearance;
 import com.mapit.spaces.domain.sector.SectorId;
 import com.mapit.spaces.domain.sector.SectorRepository;
 import com.mapit.spaces.domain.spaceelement.SpaceElement;

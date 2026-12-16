@@ -15,3 +15,10 @@ export {
   type SpaceElementType,
 } from './lib/map-layout.model';
 export { constrainPlacement, placementFits } from './lib/map-geometry';
+export {
+  DEFAULT_ROOM_APPEARANCE,
+  normalizeLayoutStyle,
+  withElementFinish,
+  type ElementFinish,
+  type LayoutStyle,
+} from './lib/layout-style';

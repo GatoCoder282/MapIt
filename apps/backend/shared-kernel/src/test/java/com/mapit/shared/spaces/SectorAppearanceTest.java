@@ -1,4 +1,4 @@
-package com.mapit.spaces.domain.sector;
+package com.mapit.shared.spaces;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
