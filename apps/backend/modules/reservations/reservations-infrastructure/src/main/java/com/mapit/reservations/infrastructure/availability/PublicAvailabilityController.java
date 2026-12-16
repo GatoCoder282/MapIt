@@ -43,8 +43,22 @@ public class PublicAvailabilityController {
       @PathVariable @jakarta.validation.constraints.Pattern(regexp = SLUG_REGEX) String tenantSlug,
       @PathVariable @jakarta.validation.constraints.Pattern(regexp = SLUG_REGEX)
           String establishmentSlug,
-      @RequestParam("date") @NotNull @DateTimeFormat(iso = ISO.DATE) LocalDate date) {
-    return availability.execute(new FindPublicAvailability.Query(tenantSlug, establishmentSlug, date));
+      @RequestParam("date") @NotNull @DateTimeFormat(iso = ISO.DATE) LocalDate date,
+      @RequestParam(value = "endDate", required = false)
+          @DateTimeFormat(iso = ISO.DATE)
+          @org.jspecify.annotations.Nullable
+          LocalDate endDate) {
+    return availability.execute(
+        new FindPublicAvailability.Query(tenantSlug, establishmentSlug, date, endDate));
+  }
+
+  @ExceptionHandler(IllegalArgumentException.class)
+  ResponseEntity<ProblemDetail> handleInvalid(IllegalArgumentException exception) {
+    ProblemDetail problem =
+        ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
+    problem.setTitle("Consulta de disponibilidad inválida");
+    problem.setType(URI.create(ReservationsProblemTypes.INVALID_RESERVATION));
+    return ResponseEntity.badRequest().body(problem);
   }
 
   @ExceptionHandler(PublicAvailabilityNotFoundException.class)

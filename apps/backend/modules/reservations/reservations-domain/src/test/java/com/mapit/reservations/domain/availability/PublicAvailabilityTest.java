@@ -29,10 +29,14 @@ class PublicAvailabilityTest {
   }
 
   @Test
-  void rejectsDecorFromThePublicAvailabilityProjection() {
+  void rejectsDecorAndStageFromThePublicAvailabilityProjection() {
     assertThatThrownBy(
             () ->
                 new PublicAvailabilityElement(UUID.randomUUID(), ReservationResource.Kind.DECOR))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () ->
+                new PublicAvailabilityElement(UUID.randomUUID(), ReservationResource.Kind.STAGE))
         .isInstanceOf(IllegalArgumentException.class);
   }
 }

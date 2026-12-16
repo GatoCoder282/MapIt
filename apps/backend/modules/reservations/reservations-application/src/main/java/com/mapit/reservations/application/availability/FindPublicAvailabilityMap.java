@@ -13,13 +13,28 @@ import com.mapit.reservations.domain.availability.PublicAvailabilityMapRepositor
 @Service
 public class FindPublicAvailabilityMap {
   private final PublicAvailabilityMapRepository repository;
-  public FindPublicAvailabilityMap(PublicAvailabilityMapRepository repository) { this.repository = repository; }
+
+  public FindPublicAvailabilityMap(PublicAvailabilityMapRepository repository) {
+    this.repository = repository;
+  }
+
   @Transactional(readOnly = true)
-  public PublicAvailabilityMap execute(String tenant, String establishment, LocalDate date,
-      @Nullable LocalTime start, @Nullable LocalTime end) {
+  public PublicAvailabilityMap execute(
+      String tenant,
+      String establishment,
+      LocalDate date,
+      @Nullable LocalDate endDate,
+      @Nullable LocalTime start,
+      @Nullable LocalTime end) {
     if (date == null || (start == null && end != null)) {
-      throw new IllegalArgumentException("Se requiere la hora de inicio al indicar la hora de fin");
+      throw new IllegalArgumentException(
+          "Se requiere la hora de inicio al indicar la hora de fin");
     }
-    return repository.find(tenant, establishment, date, start, end).orElseThrow(PublicAvailabilityNotFoundException::new);
+    if (endDate != null && endDate.isBefore(date)) {
+      throw new IllegalArgumentException("La fecha de fin no puede ser anterior al inicio");
+    }
+    return repository
+        .find(tenant, establishment, date, endDate, start, end)
+        .orElseThrow(PublicAvailabilityNotFoundException::new);
   }
 }

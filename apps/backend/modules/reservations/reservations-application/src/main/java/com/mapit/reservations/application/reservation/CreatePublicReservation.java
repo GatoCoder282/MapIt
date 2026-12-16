@@ -20,6 +20,8 @@ import com.mapit.reservations.domain.person.PersonId;
 import com.mapit.reservations.domain.person.PersonRepository;
 import com.mapit.reservations.domain.reservation.PublicReservationTimeRange;
 import com.mapit.reservations.domain.reservation.Reservation;
+import com.mapit.shared.vertical.Vertical;
+import com.mapit.shared.vertical.VerticalGate;
 
 /** Crea una reserva anónima desde el portal público resolviendo tenant y establecimiento por slug. */
 @Service
@@ -28,6 +30,7 @@ public class CreatePublicReservation {
   private final PublicReservationRepository publicEstablishments;
   private final PersonRepository people;
   private final CreateReservation createReservation;
+  private final VerticalGate verticalGate;
   private final Clock clock;
   private final PublicReservationAccessService access;
 
@@ -35,11 +38,13 @@ public class CreatePublicReservation {
       PublicReservationRepository publicEstablishments,
       PersonRepository people,
       CreateReservation createReservation,
+      VerticalGate verticalGate,
       Clock clock,
       PublicReservationAccessService access) {
     this.publicEstablishments = publicEstablishments;
     this.people = people;
     this.createReservation = createReservation;
+    this.verticalGate = verticalGate;
     this.clock = clock;
     this.access = access;
   }
@@ -53,9 +58,18 @@ public class CreatePublicReservation {
             .findActiveEstablishment(command.tenantSlug(), command.establishmentSlug())
             .orElseThrow(PublicEstablishmentNotFoundException::new);
 
+    Vertical vertical = Vertical.of(establishment.type());
+    verticalGate.require(vertical, establishment.tenantId());
+
     ZoneId zone = ZoneId.of(establishment.timezone());
-    var range = PublicReservationTimeRange.resolve(
-        command.date(), command.startTime(), command.endTime(), zone, establishment.type());
+    var range =
+        PublicReservationTimeRange.resolve(
+            command.date(),
+            command.endDate(),
+            command.startTime(),
+            command.endTime(),
+            zone,
+            vertical);
     Instant startsAt = range.startsAt();
     Instant endsAt = range.endsAt();
     if (!startsAt.isAfter(clock.instant())) {
@@ -82,13 +96,15 @@ public class CreatePublicReservation {
             command.spaceElementIds(),
             startsAt,
             endsAt,
-            true);
+            true,
+            command.partySize());
 
     return new Result(
         reservation,
         establishment,
-        command.date(),
-        command.startTime(),
+        startsAt.atZone(zone).toLocalDate(),
+        endsAt.atZone(zone).toLocalDate(),
+        LocalTime.ofInstant(startsAt, zone),
         LocalTime.ofInstant(endsAt, zone),
         access.issue(reservation));
   }
@@ -97,16 +113,28 @@ public class CreatePublicReservation {
       String tenantSlug,
       String establishmentSlug,
       LocalDate date,
-      LocalTime startTime,
+      @Nullable LocalDate endDate,
+      @Nullable LocalTime startTime,
       @Nullable LocalTime endTime,
       List<UUID> spaceElementIds,
-      Customer customer) {
+      Customer customer,
+      @Nullable Integer partySize) {
+
+    public Command(
+        String tenantSlug,
+        String establishmentSlug,
+        LocalDate date,
+        @Nullable LocalTime startTime,
+        @Nullable LocalTime endTime,
+        List<UUID> spaceElementIds,
+        Customer customer) {
+      this(tenantSlug, establishmentSlug, date, null, startTime, endTime, spaceElementIds, customer, null);
+    }
 
     public Command {
       Objects.requireNonNull(tenantSlug, "tenantSlug no puede ser null");
       Objects.requireNonNull(establishmentSlug, "establishmentSlug no puede ser null");
       Objects.requireNonNull(date, "date no puede ser null");
-      Objects.requireNonNull(startTime, "startTime no puede ser null");
       Objects.requireNonNull(spaceElementIds, "spaceElementIds no puede ser null");
       Objects.requireNonNull(customer, "customer no puede ser null");
       spaceElementIds = List.copyOf(spaceElementIds);
@@ -125,6 +153,7 @@ public class CreatePublicReservation {
       Reservation reservation,
       PublicEstablishment establishment,
       LocalDate date,
+      LocalDate endDate,
       LocalTime startTime,
       LocalTime endTime,
       PublicReservationAccessService.IssuedAccess access) {}

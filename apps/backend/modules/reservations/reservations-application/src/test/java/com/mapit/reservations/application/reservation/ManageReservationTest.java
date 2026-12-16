@@ -15,6 +15,7 @@ import com.mapit.reservations.domain.person.PersonId;
 import com.mapit.reservations.domain.reservation.*;
 import com.mapit.shared.security.EstablishmentAuthorizationPort;
 import com.mapit.shared.tenant.TenantId;
+import com.mapit.shared.vertical.Vertical;
 
 class ManageReservationTest {
   private final TenantId tenant = TenantId.of("management-a");
@@ -47,10 +48,17 @@ class ManageReservationTest {
       }
     };
     var resources = new ReservationResourceRepository() {
-      public boolean establishmentExists(TenantId t, UUID id) { return id.equals(venue); }
+      @Override
+      public Optional<ReservationEstablishment> findEstablishment(TenantId t, UUID id) {
+        return tenant.equals(t) && venue.equals(id)
+            ? Optional.of(new ReservationEstablishment(venue, Vertical.RESTAURANT, "America/La_Paz"))
+            : Optional.empty();
+      }
+
+      @Override
       public List<ReservationResource> findAliveByIds(TenantId t, Collection<UUID> ids) {
         return List.of(new ReservationResource(table, venue, ReservationResource.Kind.TABLE,
-            ReservationResource.OperationalState.AVAILABLE, 4, com.mapit.shared.vertical.Vertical.RESTAURANT, "America/La_Paz"));
+            ReservationResource.OperationalState.AVAILABLE, 4, Vertical.RESTAURANT, "America/La_Paz"));
       }
     };
     var availability = new ReservationAvailabilityRepository() {

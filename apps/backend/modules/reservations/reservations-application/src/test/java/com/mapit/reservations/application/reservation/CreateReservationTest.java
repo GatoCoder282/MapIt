@@ -32,10 +32,15 @@ import com.mapit.shared.audit.AuditEvent;
 import com.mapit.shared.audit.AuditEventRecorder;
 import com.mapit.shared.audit.AuditEventType;
 import com.mapit.shared.audit.AuditResourceType;
+import com.mapit.shared.flags.FeatureFlag;
+import com.mapit.shared.flags.FeatureFlagPort;
 import com.mapit.shared.security.ActorContext;
 import com.mapit.shared.security.EstablishmentAuthorizationPort;
 import com.mapit.shared.tenant.TenantContext;
 import com.mapit.shared.tenant.TenantId;
+import com.mapit.shared.vertical.Vertical;
+import com.mapit.shared.vertical.VerticalDisabledException;
+import com.mapit.shared.vertical.VerticalGate;
 
 class CreateReservationTest {
   private final java.util.List<UUID> notificationReservations = new java.util.ArrayList<>();
@@ -73,6 +78,7 @@ class CreateReservationTest {
   private FakeAvailability availability;
   private FakeReservations reservations;
   private FakeAuditEvents auditEvents;
+  private Set<FeatureFlag> disabledFlags;
   private CreateReservation useCase;
 
   @BeforeEach
@@ -90,6 +96,19 @@ class CreateReservationTest {
     availability = new FakeAvailability();
     reservations = new FakeReservations();
     auditEvents = new FakeAuditEvents();
+    disabledFlags = new java.util.HashSet<>();
+    FeatureFlagPort flags =
+        new FeatureFlagPort() {
+          @Override
+          public boolean isEnabled(FeatureFlag flag) {
+            return !disabledFlags.contains(flag);
+          }
+
+          @Override
+          public boolean isEnabled(FeatureFlag flag, boolean valorPorDefecto) {
+            return isEnabled(flag);
+          }
+        };
     TenantContext tenantContext = () -> Optional.of(TENANT);
     ActorContext actorContext = () -> Optional.of(ACTOR);
     useCase =
@@ -103,6 +122,7 @@ class CreateReservationTest {
             tenantContext,
             actorContext,
             AUTHORIZED,
+            new VerticalGate(flags),
             Clock.fixed(NOW, ZoneOffset.UTC), (eventId, tenant, type, at, establishment, reservation) -> notificationReservations.add(reservation));
   }
 
@@ -324,6 +344,47 @@ class CreateReservationTest {
   }
 
   @Test
+  void rechazaReservaCuandoLaVerticalEstaDeshabilitadaAntesDeBloquear() {
+    resources.vertical = Vertical.HOTEL;
+    resources.found = List.of(new ReservationResource(ELEMENT_A, ESTABLISHMENT,
+        ReservationResource.Kind.ROOM, ReservationResource.OperationalState.AVAILABLE, 2,
+        Vertical.HOTEL, "America/La_Paz"));
+    disabledFlags.add(FeatureFlag.VERTICAL_HOTEL);
+
+    var command = new CreateReservation.Command(ESTABLISHMENT, PERSON, List.of(ELEMENT_A),
+        Instant.parse("2026-10-04T19:00:00Z"), Instant.parse("2026-10-06T16:00:00Z"));
+
+    assertThatThrownBy(() -> useCase.execute(command))
+        .isInstanceOfSatisfying(
+            VerticalDisabledException.class,
+            ex -> assertThat(ex.vertical()).isEqualTo(Vertical.HOTEL));
+    assertThat(concurrencyGuard.lockedIds).isEmpty();
+    assertThat(reservations.saved).isNull();
+  }
+
+  @Test
+  void validaCapacidadEnHabitacionDeHotelYEnFlujoPublico() {
+    resources.vertical = Vertical.HOTEL;
+    resources.found = List.of(new ReservationResource(ELEMENT_A, ESTABLISHMENT,
+        ReservationResource.Kind.ROOM, ReservationResource.OperationalState.AVAILABLE, 2,
+        Vertical.HOTEL, "America/La_Paz"));
+    Instant checkIn = Instant.parse("2026-10-04T19:00:00Z");
+    Instant checkOut = Instant.parse("2026-10-06T16:00:00Z");
+
+    var staffOk = new CreateReservation.Command(
+        ESTABLISHMENT, PERSON, List.of(ELEMENT_A), checkIn, checkOut, 2);
+    assertThat(useCase.execute(staffOk).partySize()).isEqualTo(2);
+
+    assertThatThrownBy(
+            () ->
+                useCase.create(
+                    TENANT, null, ESTABLISHMENT, PersonId.of(PERSON), List.of(ELEMENT_A),
+                    checkIn, checkOut, true, 3))
+        .isInstanceOf(InvalidReservationResourceException.class)
+        .hasMessageContaining("capacidad");
+  }
+
+  @Test
   void validaDuplicadosAntesDeConsultarOEscribir() {
     CreateReservation.Command duplicated =
         new CreateReservation.Command(
@@ -383,11 +444,16 @@ class CreateReservationTest {
 
   private static final class FakeResources implements ReservationResourceRepository {
     private boolean establishmentExists = true;
+    private Vertical vertical = Vertical.RESTAURANT;
+    private String timezone = "America/La_Paz";
     private List<ReservationResource> found = new ArrayList<>();
 
     @Override
-    public boolean establishmentExists(TenantId tenantId, UUID establishmentId) {
-      return establishmentExists;
+    public Optional<ReservationEstablishment> findEstablishment(
+        TenantId tenantId, UUID establishmentId) {
+      return establishmentExists
+          ? Optional.of(new ReservationEstablishment(establishmentId, vertical, timezone))
+          : Optional.empty();
     }
 
     @Override
