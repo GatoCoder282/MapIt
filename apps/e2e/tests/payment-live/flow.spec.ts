@@ -31,6 +31,7 @@ test('QR-first → inspector → mapa por intervalo → policy ADMIN → webhook
   };
   const paymentEvents: Record<string, unknown>[] = [];
   const failures: string[] = [];
+  const lifecycleErrors: string[] = [];
   const publicAuthorization: string[] = [];
   const simulationRequests: string[] = [];
   const publicStaffRequests: string[] = [];
@@ -54,6 +55,10 @@ test('QR-first → inspector → mapa por intervalo → policy ADMIN → webhook
     }),
   );
   page.on('pageerror', (error) => failures.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error' && message.text().includes('NG0911'))
+      lifecycleErrors.push(message.text());
+  });
   context.on('request', (outgoing) => {
     if (outgoing.url().endsWith('/payment-policy') && outgoing.method() === 'PUT')
       policyWrites.push(outgoing.url());
@@ -172,21 +177,30 @@ test('QR-first → inspector → mapa por intervalo → policy ADMIN → webhook
   // The fixture has geometry, not labels: exercise the actual inspector and authenticated CRUD.
   const editor = await context.newPage();
   editor.on('pageerror', (error) => failures.push(error.message));
-  const editorUrl = `http://localhost:4400/spaces/editor/${fixture.sector}?establishmentId=${fixture.venue}`;
+  const editorUrl = `http://localhost:4400/spaces/editor/${fixture.sector}?floorId=${fixture.floor}`;
+  const selectFixtureElement = async () => {
+    await editor.getByTestId('map-elements-tab').click();
+    await editor
+      .locator(`[data-testid="map-element-row"][data-element-id="${fixture.element}"]`)
+      .click();
+  };
   await editor.goto(editorUrl);
-  await editor.getByRole('option').filter({ hasText: '(100, 90)' }).click();
+  await selectFixtureElement();
   await expect(editor.getByTestId('element-metadata-label')).toHaveValue('');
   await expect(editor.getByTestId('element-metadata-capacity')).toHaveValue('');
   const elementEndpoint = fixture.api + `/sectors/${fixture.sector}/elements/${fixture.element}`;
   await editor.getByTestId('element-metadata-label').fill('Mesa ventana QA');
   await editor.getByTestId('element-metadata-capacity').fill('4');
+  await editor.getByTestId('element-metadata-capacity').blur();
   const metadataSaved = editor.waitForResponse(
-    (response) => response.url() === elementEndpoint && response.request().method() === 'PUT',
+    (response) =>
+      response.url() === fixture.api + `/sectors/${fixture.sector}/layout` &&
+      response.request().method() === 'PUT',
   );
-  await editor.getByTestId('element-metadata-save').click();
+  await editor.getByTestId('map-save').click();
   expect((await metadataSaved).ok()).toBe(true);
   await editor.reload();
-  await editor.getByRole('option').filter({ hasText: '(100, 90)' }).click();
+  await selectFixtureElement();
   await expect(editor.getByTestId('element-metadata-label')).toHaveValue('Mesa ventana QA');
   await expect(editor.getByTestId('element-metadata-capacity')).toHaveValue('4');
   const persistedElementResponse = await request.get(elementEndpoint, { headers: staffHeaders });
@@ -219,14 +233,10 @@ test('QR-first → inspector → mapa por intervalo → policy ADMIN → webhook
     .getByTestId('catalog-availability')
     .click();
   await expect(page).toHaveURL(new RegExp('/disponibilidad/' + fixture.tenant + '/venue'));
-  const searchMap = async (
-    slug: string,
-    startTime: string,
-    endTime: string,
-  ): Promise<PublicAvailabilityMap> => {
+  const searchMap = async (slug: string, startTime: string): Promise<PublicAvailabilityMap> => {
     await page.getByLabel('Fecha de reserva', { exact: true }).fill(fixture.date);
-    await page.getByLabel('Hora de inicio', { exact: true }).fill(startTime);
-    await page.getByLabel('Hora de fin', { exact: true }).fill(endTime);
+    await page.getByLabel('Hora de llegada', { exact: true }).fill(startTime);
+    await expect(page.getByLabel('Hora de fin', { exact: true })).toHaveCount(0);
     await page.getByLabel('Personas', { exact: true }).fill('2');
     const mapResponse = page.waitForResponse(
       (response) =>
@@ -237,12 +247,15 @@ test('QR-first → inspector → mapa por intervalo → policy ADMIN → webhook
     const response = await mapResponse;
     expect(response.ok()).toBe(true);
     const data = (await response.json()) as PublicAvailabilityMap;
+    const expectedEndTime = new Date(Date.parse(`2000-01-01T${startTime}:00Z`) + 90 * 60_000)
+      .toISOString()
+      .slice(11, 16);
     expect(data).toMatchObject({
       establishmentSlug: slug,
       mode: 'INTERVAL',
       date: fixture.date,
       startTime,
-      endTime,
+      endTime: expectedEndTime,
       timezone: 'America/La_Paz',
     });
     const forbidden = [
@@ -273,12 +286,12 @@ test('QR-first → inspector → mapa por intervalo → policy ADMIN → webhook
       await page.getByTestId('availability-choose').click();
     return data;
   };
-  await searchMap('venue', '10:30', '11:30');
+  await searchMap('venue', '10:30');
   await expect(page.getByTestId('space-' + fixture.element)).toHaveCount(0);
   await expect(page.getByTestId('space-' + fixture.unavailableElement)).toHaveCount(0);
   await expect(page.getByTestId('availability-continue')).toHaveCount(0);
   await page.goto(`/disponibilidad/${fixture.tenant}/centro`);
-  await searchMap('centro', fixture.start, fixture.end);
+  await searchMap('centro', fixture.start);
   await page.getByTestId('space-' + fixture.otherElement).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('space-' + fixture.otherElement)).toHaveAttribute(
@@ -286,7 +299,7 @@ test('QR-first → inspector → mapa por intervalo → policy ADMIN → webhook
     'true',
   );
   await page.goto(`/disponibilidad/${fixture.tenant}/venue`);
-  const publicMap = await searchMap('venue', fixture.start, fixture.end);
+  const publicMap = await searchMap('venue', fixture.start);
   await expect(page.getByTestId('availability-selection')).toHaveCount(0);
   const sector = publicMap.floors
     .flatMap((floor) => floor.sectors)
@@ -312,22 +325,34 @@ test('QR-first → inspector → mapa por intervalo → policy ADMIN → webhook
   await mapHost.scrollIntoViewIfNeeded();
   const bounds = await mapHost.boundingBox();
   expect(bounds).not.toBeNull();
+  // The public map now fits and centers the sector inside its viewport.
+  const scale = Math.min(
+    (bounds!.width - 52) / sector.width,
+    (bounds!.height - 52) / sector.height,
+    1.35,
+  );
+  const origin = {
+    x: (bounds!.width - sector.width * scale) / 2,
+    y: (bounds!.height - sector.height * scale) / 2,
+  };
   const radians = (mappedElement.rotation * Math.PI) / 180;
   const point = {
     x:
-      bounds!.x +
-      mappedElement.x +
-      (mappedElement.width / 2) * Math.cos(radians) -
-      (mappedElement.height / 2) * Math.sin(radians),
+      origin.x +
+      (mappedElement.x +
+        (mappedElement.width / 2) * Math.cos(radians) -
+        (mappedElement.height / 2) * Math.sin(radians)) *
+        scale,
     y:
-      bounds!.y +
-      mappedElement.y +
-      (mappedElement.width / 2) * Math.sin(radians) +
-      (mappedElement.height / 2) * Math.cos(radians),
+      origin.y +
+      (mappedElement.y +
+        (mappedElement.width / 2) * Math.sin(radians) +
+        (mappedElement.height / 2) * Math.cos(radians)) *
+        scale,
   };
   // Locator actionability waits for layout stability; absolute coordinates can go stale
   // while the public header/fonts settle after navigation.
-  await mapHost.click({ position: { x: point.x - bounds!.x, y: point.y - bounds!.y } });
+  await mapHost.click({ position: point });
   await expect(page.getByTestId('space-' + fixture.element)).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -346,16 +371,16 @@ test('QR-first → inspector → mapa por intervalo → policy ADMIN → webhook
         Array.from(host.querySelectorAll('canvas'), (canvas) => canvas.toDataURL()),
       );
     });
-  await mapHost.hover({ position: { x: point.x - bounds!.x, y: point.y - bounds!.y } });
+  await mapHost.hover({ position: point });
   const gestureBounds = (await mapHost.boundingBox())!;
   const gesturePoint = {
-    x: gestureBounds.x + point.x - bounds!.x,
-    y: gestureBounds.y + point.y - bounds!.y,
+    x: gestureBounds.x + point.x,
+    y: gestureBounds.y + point.y,
   };
   await page.mouse.down();
   await page.mouse.move(
-    gesturePoint.x + mappedElement.width / 2,
-    gesturePoint.y + mappedElement.height / 2,
+    gesturePoint.x + (mappedElement.width * scale) / 2,
+    gesturePoint.y + (mappedElement.height * scale) / 2,
     {
       steps: 8,
     },
@@ -438,15 +463,19 @@ test('QR-first → inspector → mapa por intervalo → policy ADMIN → webhook
   await expect(page.getByTestId('booking-checkout')).toHaveCount(0);
   await page.getByRole('link', { name: 'Cambiar horario', exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
-  await searchMap('venue', fixture.start, fixture.end);
+  await searchMap('venue', fixture.start);
   await expect(page.getByTestId('space-' + fixture.spareElement)).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(
     true,
   );
   const mapScroll = page.getByRole('region', { name: 'Plano del sector', exact: true });
+  // The fitted mobile map stays within its viewport; keyboard users can use the space list.
+  await expect(mapScroll).toBeVisible();
+  expect(
+    await mapScroll.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
+  ).toBe(true);
   await mapScroll.focus();
-  await page.keyboard.press('ArrowRight');
-  await expect.poll(() => mapScroll.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  await expect(mapScroll).toBeFocused();
   await page.getByTestId('space-' + fixture.element).focus();
   await page.keyboard.press('Enter');
   expect(publicReservationWrites).toBe(1);
@@ -474,6 +503,19 @@ test('QR-first → inspector → mapa por intervalo → policy ADMIN → webhook
   await page.getByRole('button', { name: 'Confirmar reserva', exact: true }).click();
   const bookingResponse = await bookingCreated;
   expect(bookingResponse.status()).toBe(201);
+  const booking = (await bookingResponse.json()) as {
+    startTime: string;
+    endTime: string;
+    startsAt: string;
+    endsAt: string;
+    timezone: string;
+  };
+  expect(booking).toMatchObject({
+    startTime: fixture.start,
+    endTime: fixture.end,
+    timezone: 'America/La_Paz',
+  });
+  expect(Date.parse(booking.endsAt) - Date.parse(booking.startsAt)).toBe(90 * 60_000);
   const bookingPayload: unknown = bookingResponse.request().postDataJSON();
   // Real contention response, not an intercepted 409; UI recovery has store coverage.
   const conflictingBooking = await request.post(bookingResponse.url(), {
@@ -483,15 +525,20 @@ test('QR-first → inspector → mapa por intervalo → policy ADMIN → webhook
   expect(bookingPayload).toMatchObject({
     date: fixture.date,
     startTime: fixture.start,
-    endTime: fixture.end,
     spaceElementIds: [fixture.element],
   });
+  expect(bookingPayload).not.toHaveProperty('endTime');
   await expect(page.getByTestId('checkout-summary')).toContainText(descriptor.name);
   await expect(page.getByTestId('checkout-page')).toBeVisible();
   await expect(page.getByText(descriptor.name, { exact: true })).toBeVisible();
   const checkoutUrl = new URL(page.url());
   const routeParts = checkoutUrl.pathname.split('/');
   reservationId = routeParts[4] ?? '';
+  expect(
+    database(
+      `select json_build_object('minutes', extract(epoch from ends_at-starts_at)/60) from reservation where tenant_id='${fixture.tenant}' and id='${reservationId}'`,
+    ),
+  ).toEqual({ minutes: 90 });
   expect(routeParts.slice(1, 4)).toEqual(['pago', fixture.tenant, 'venue']);
   const reservationAccess = new URLSearchParams(checkoutUrl.hash.slice(1)).get('access');
   expect(reservationAccess).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -921,6 +968,7 @@ test('QR-first → inspector → mapa por intervalo → policy ADMIN → webhook
     events: 2,
   });
   expect(failures).toEqual([]);
+  expect(lifecycleErrors).toEqual([]);
   expect(publicAuthorization).toEqual([]);
   expect(publicStaffRequests).toEqual([]);
   // Test-only clock aging in our disposable DB. No policy/payment/business state is changed.

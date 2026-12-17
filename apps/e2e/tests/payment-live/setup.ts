@@ -26,6 +26,7 @@ export interface LiveFixture {
   otherVenue: string;
   policylessVenue: string;
   element: string;
+  floor: string;
   sector: string;
   spareElement: string;
   unavailableElement: string;
@@ -273,13 +274,14 @@ export default async function setup(): Promise<() => Promise<void>> {
       otherVenue,
       policylessVenue,
       element,
+      floor,
       sector,
       spareElement,
       unavailableElement,
       otherElement,
       date,
       start: '11:00',
-      end: '12:00',
+      end: '12:30',
       session: { ...session, tenantSlug: tenant },
     };
     writeFileSync(fixtureFile, JSON.stringify(fixture));

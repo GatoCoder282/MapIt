@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -57,6 +58,7 @@ export class BookingPage {
   protected readonly localizeString = localizeString;
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   constructor() {
     effect(() => {
@@ -92,6 +94,7 @@ export class BookingPage {
     event.preventDefault();
     this.store.confirm();
     await this.store.submit();
+    if (this.destroyRef.destroyed) return;
     afterNextRender(
       () =>
         (

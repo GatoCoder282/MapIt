@@ -69,6 +69,7 @@ export async function companyAdminFixture(
     slug,
     email,
     password,
+    accessToken,
     venueId: ((await venue.json()) as { id: string }).id,
     tenantId: session.user.tenantId,
     userId: session.user.id,
